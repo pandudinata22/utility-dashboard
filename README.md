@@ -48,3 +48,23 @@ Schema Step 3 mengizinkan policy baca/insert untuk role `anon` pada tabel monito
 - Pastikan `v_kesegaran_data` dapat dibaca dari frontend.
 - Pastikan SELECT pada 9 tabel dan 3 view resource diperbolehkan oleh RLS.
 - Uji periode tanggal, empty state, dan tampilan mobile.
+
+## Update Overview – validasi dan perbaikan
+
+Versi update ini memisahkan grafik Energy (kWh), Gas (m³), dan Water (m³) menjadi tiga grafik dengan skala masing-masing. Tujuannya agar angka dari satuan yang berbeda tidak dibandingkan pada satu sumbu Y.
+
+Perbaikan tambahan:
+- Validasi urutan tanggal filter (tanggal awal tidak boleh melewati tanggal akhir).
+- Pesan kosong per grafik jika tidak ada data pada periode terpilih.
+- Status dan KPI dikembalikan ke kondisi aman ketika pemuatan data gagal.
+- Recent Activity dirender sebagai teks DOM, bukan menyisipkan nilai database sebagai HTML.
+- Kegagalan pemuatan aktivitas dari satu tabel tidak membatalkan tampilan aktivitas tabel lainnya.
+
+### Cara menerapkan ke GitHub Pages
+1. Download ZIP update ini dan ekstrak.
+2. Di repository GitHub, ganti file `index.html`.
+3. Ganti folder `assets/css/` dan `assets/js/modules/` sesuai isi ZIP.
+4. Jangan menimpa `assets/js/config/supabase-config.js` milik Anda karena file itu berisi konfigurasi project Supabase pribadi Anda.
+5. Commit perubahan, tunggu GitHub Pages selesai deploy, lalu refresh browser dengan Ctrl+F5.
+
+Catatan: pemeriksaan yang dilakukan di sini adalah pemeriksaan sintaks dan struktur kode. Validasi langsung terhadap project Supabase/GitHub Pages Anda tetap perlu dilakukan setelah deploy.
