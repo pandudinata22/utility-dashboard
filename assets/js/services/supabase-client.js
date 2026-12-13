@@ -1,4 +1,3 @@
-
 let client;
 
 export function getClient() {
@@ -21,78 +20,53 @@ export function getClient() {
     }
 
     client = window.supabase.createClient(c.url, c.anonKey);
-
     return client;
 }
 
-
-// CEK KONEKSI SUPABASE
 export async function checkConnection() {
     const db = getClient();
-
     const { error } = await db
         .from('v_kesegaran_data')
         .select('modul')
         .limit(1);
 
-    if (error) throw error;
-
+    if (error) throw new Error(`Koneksi/view v_kesegaran_data: ${error.message}`);
     return db;
 }
 
-
-// HITUNG JUMLAH RECORD
 export async function countByDate(table, from, to) {
     const db = getClient();
-
-    let q = db
-        .from(table)
-        .select('id', { count: 'exact', head: true });
+    let q = db.from(table).select('id', { count: 'exact', head: true });
 
     if (from) q = q.gte('tanggal', from);
     if (to) q = q.lte('tanggal', to);
 
     const { count, error } = await q;
-
-    if (error) throw error;
-
+    if (error) throw new Error(`Hitung tabel ${table}: ${error.message}`);
     return count || 0;
 }
 
-
-// AMBIL DATA VIEW
 export async function fetchView(view, from, to) {
     const db = getClient();
-
-    let q = db
-        .from(view)
-        .select('*')
-        .order('tanggal', { ascending: true });
+    let q = db.from(view).select('*').order('tanggal', { ascending: true });
 
     if (from) q = q.gte('tanggal', from);
     if (to) q = q.lte('tanggal', to);
 
     const { data, error } = await q;
-
-    if (error) throw error;
-
+    if (error) throw new Error(`Baca view ${view}: ${error.message}`);
     return data || [];
 }
 
-
-// DATA KESEGARAN MONITORING
 export async function fetchFreshness() {
     const { data, error } = await getClient()
         .from('v_kesegaran_data')
         .select('*');
 
-    if (error) throw error;
-
+    if (error) throw new Error(`Baca v_kesegaran_data: ${error.message}`);
     return data || [];
 }
 
-
-// DATA MONITORING TERBARU
 export async function fetchRecent(table) {
     const { data, error } = await getClient()
         .from(table)
@@ -100,13 +74,13 @@ export async function fetchRecent(table) {
         .order('waktu_submit', { ascending: false })
         .limit(5);
 
-    if (error) throw error;
-
+    if (error) throw new Error(`Baca data terbaru ${table}: ${error.message}`);
     return data || [];
 }
 
-
-// MASTER BATAS - STRUKTUR BARU
+// Disesuaikan dengan struktur master_batas yang baru:
+// arah_alarm = HIGH / LOW / RANGE
+// RANGE memakai JSONB range_threshold.
 export async function fetchMasterLimits() {
     const { data, error } = await getClient()
         .from('master_batas')
@@ -124,15 +98,10 @@ export async function fetchMasterLimits() {
             catatan
         `);
 
-    if (error) {
-        throw new Error(`Master Batas: ${error.message}`);
-    }
-
+    if (error) throw new Error(`Baca master_batas: ${error.message}`);
     return data || [];
 }
 
-
-// MONITORING TERBARU PER EQUIPMENT
 export async function fetchLatestEquipment(table) {
     const { data, error } = await getClient()
         .from(table)
@@ -140,13 +109,10 @@ export async function fetchLatestEquipment(table) {
         .order('waktu_submit', { ascending: false })
         .limit(1);
 
-    if (error) throw error;
-
+    if (error) throw new Error(`Baca monitoring ${table}: ${error.message}`);
     return data?.[0] || null;
 }
 
-
-// DAFTAR TABEL MONITORING
 const MONITORING_TABLES = [
     'kompresor',
     'n2_generator',
@@ -159,8 +125,6 @@ const MONITORING_TABLES = [
     'kebersihan'
 ];
 
-
-// AMBIL DATA TERBARU SEMUA MODUL
 export async function fetchAllLatestMonitoring() {
     const db = getClient();
 
@@ -172,9 +136,7 @@ export async function fetchAllLatestMonitoring() {
                 .order('waktu_submit', { ascending: false })
                 .limit(1);
 
-            if (error) {
-                throw new Error(`${table}: ${error.message}`);
-            }
+            if (error) throw new Error(`Monitoring ${table}: ${error.message}`);
 
             return {
                 table,
@@ -184,8 +146,6 @@ export async function fetchAllLatestMonitoring() {
     );
 }
 
-
-// RANKING PIC
 export async function fetchPicRanking(from, to) {
     const db = getClient();
     const tally = new Map();
@@ -208,9 +168,7 @@ export async function fetchPicRanking(from, to) {
             const { data, error } = await q;
 
             if (error) {
-                throw new Error(
-                    `PIC ranking ${table}: ${error.message}`
-                );
+                throw new Error(`PIC ranking ${table}: ${error.message}`);
             }
 
             for (const row of (data || [])) {
@@ -256,8 +214,6 @@ export async function fetchPicRanking(from, to) {
         .slice(0, 5);
 }
 
-
-// BASELINE PEMAKAIAN AIR
 export async function fetchAirBaseline() {
     const { data, error } = await getClient()
         .from('v_air_baseline_harian')
@@ -272,7 +228,6 @@ export async function fetchAirBaseline() {
         .order('tanggal', { ascending: false })
         .limit(1);
 
-    if (error) throw error;
-
+    if (error) throw new Error(`Baca v_air_baseline_harian: ${error.message}`);
     return data?.[0] || null;
 }
