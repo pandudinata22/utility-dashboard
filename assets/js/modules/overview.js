@@ -1,37 +1,199 @@
-import {checkConnection,countByDate,fetchView,fetchFreshness,fetchMasterLimits,fetchAllLatestMonitoring,fetchPicRanking,fetchAirBaseline} from '../services/supabase-client.js';
-const modules=[['kompresor','Compressor'],['n2_generator','N2 Generator'],['boiler','Boiler'],['wtp','WTP'],['lvmdp','LVMDP'],['kebersihan','Kebersihan'],['gas','Gas'],['energi','Energy'],['air','Air']];
-const fmt=n=>Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2});const dateFmt=v=>v?new Intl.DateTimeFormat('id-ID',{dateStyle:'medium'}).format(new Date(`${v}T00:00:00`)):'—';const charts={};const colors={energy:'#2563eb',gas:'#d97706',water:'#0f9d9a'};
-function status(msg,state='pending'){const e=document.getElementById('databaseStatus');e.className=`connection ${state}`;e.replaceChildren();const i=document.createElement('i');e.append(i,document.createTextNode(msg));}function sum(rows){return rows.reduce((a,r)=>a+(Number(r.total_pakai)||0),0);}function defaults(){['kpiEquipment','kpiEnergy','kpiGas','kpiWater','kpiFreshness'].forEach(id=>document.getElementById(id).textContent='—');document.getElementById('kpiEquipmentNote').textContent='Data belum berhasil dimuat';}function empty(id,msg){const e=document.getElementById(id);e.textContent=msg;e.style.display='grid';}
-function chart(id,eid,rows,label,unit,color){const c=document.getElementById(id),e=document.getElementById(eid);if(charts[id]){charts[id].destroy();delete charts[id];}const data=rows.filter(r=>r.tanggal&&r.total_pakai!=null);if(!window.Chart){empty(eid,'Chart.js tidak berhasil dimuat.');return;}if(!data.length){empty(eid,`Tidak ada data ${label.toLowerCase()} pada periode ini.`);return;}e.style.display='none';charts[id]=new Chart(c,{type:'line',data:{labels:data.map(r=>dateFmt(r.tanggal)),datasets:[{label,data:data.map(r=>Number(r.total_pakai)||0),borderColor:color,backgroundColor:color+'18',pointBackgroundColor:color,pointBorderColor:'#fff',pointBorderWidth:2,borderWidth:2.5,pointRadius:2.5,tension:.32,fill:true}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:x=>`${fmt(x.parsed.y)} ${unit}`}}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:7,maxRotation:0,color:'#8792a3',font:{size:10}}},y:{beginAtZero:true,grid:{color:'#edf1f6'},ticks:{callback:fmt,color:'#8792a3',font:{size:10}}}}}});}
-function evaluate(record,limits,table,airBaseline=null){
- if(!record)return {level:'unknown',label:'No Data',detail:'Belum ada data monitoring terbaru',checked:0};
- if(table==='air'){
-  if(!airBaseline||airBaseline.total_pakai==null)return {level:'unknown',label:'No Data',detail:'Belum ada pembacaan pemakaian air yang valid',checked:0};
-  const days=Number(airBaseline.baseline_days||0),actual=Number(airBaseline.total_pakai||0);
-  if(days<30||airBaseline.p90_90d==null||airBaseline.p95_90d==null)
-   return {level:'unknown',label:'No Threshold',detail:`Baseline belum cukup: ${days}/30 hari data positif`,checked:0};
-  const p90=Number(airBaseline.p90_90d),p95=Number(airBaseline.p95_90d);
-  const level=actual>p95?'critical':actual>p90?'warning':'normal';
-  const label={normal:'Normal',warning:'Warning',critical:'Critical'}[level];
-  return {level,label,detail:`Aktual ${fmt(actual)} m³ · P90 ${fmt(p90)} · P95 ${fmt(p95)} · ${days} hari baseline`,checked:1};
- }
- const rules=limits.filter(x=>x.modul===table);
- let worst='normal',issues=[],checked=0,configured=0;
- for(const r of rules){
-  const raw=record[r.field];if(raw==null||raw===''||typeof raw==='boolean')continue;
-  if([r.warn_low,r.warn_high,r.crit_low,r.crit_high].every(v=>v==null))continue;
-  const value=Number(raw);if(!Number.isFinite(value))continue;configured++;
-  let hit=null;
-  if(r.crit_low!=null&&value<Number(r.crit_low))hit='critical';
-  else if(r.crit_high!=null&&value>Number(r.crit_high))hit='critical';
-  else if(r.warn_low!=null&&value<Number(r.warn_low))hit='warning';
-  else if(r.warn_high!=null&&value>Number(r.warn_high))hit='warning';
-  checked++;
-  if(hit){if(hit==='critical'||(hit==='warning'&&worst==='normal'))worst=hit;issues.push(`${r.label}: ${fmt(value)} ${r.unit||''}`.trim());}
- }
- if(!configured)return {level:'unknown',label:'No Threshold',detail:'Belum ada parameter berbatas pada data terbaru',checked:0};
- return {level:worst,label:{normal:'Normal',warning:'Warning',critical:'Critical'}[worst],detail:issues.slice(0,2).join(' · ')||(checked?'Parameter berbatas dalam kondisi normal':'Tidak ada parameter terukur'),checked};
+
+function evaluate(record, limits, table, airBaseline = null) {
+    if (!record) {
+        return {
+            level: 'unknown',
+            label: 'No Data',
+            detail: 'Belum ada data monitoring terbaru',
+            checked: 0
+        };
+    }
+
+    // Evaluasi khusus modul Air
+    if (table === 'air') {
+        if (!airBaseline || airBaseline.total_pakai == null) {
+            return {
+                level: 'unknown',
+                label: 'No Data',
+                detail: 'Belum ada pembacaan pemakaian air yang valid',
+                checked: 0
+            };
+        }
+
+        const days = Number(airBaseline.baseline_days || 0);
+        const actual = Number(airBaseline.total_pakai || 0);
+
+        if (
+            days < 30 ||
+            airBaseline.p90_90d == null ||
+            airBaseline.p95_90d == null
+        ) {
+            return {
+                level: 'unknown',
+                label: 'No Threshold',
+                detail: `Baseline belum cukup: ${days}/30 hari data positif`,
+                checked: 0
+            };
+        }
+
+        const p90 = Number(airBaseline.p90_90d);
+        const p95 = Number(airBaseline.p95_90d);
+
+        const level = actual > p95
+            ? 'critical'
+            : actual > p90
+                ? 'warning'
+                : 'normal';
+
+        return {
+            level,
+            label: {
+                normal: 'Normal',
+                warning: 'Warning',
+                critical: 'Critical'
+            }[level],
+            detail: `Aktual ${fmt(actual)} m³ · P90 ${fmt(p90)} · P95 ${fmt(p95)} · ${days} hari baseline`,
+            checked: 1
+        };
+    }
+
+    const rules = limits.filter(x => x.modul === table);
+
+    let worst = 'normal';
+    let issues = [];
+    let checked = 0;
+    let configured = 0;
+
+    for (const r of rules) {
+        const raw = record[r.field];
+
+        if (
+            raw == null ||
+            raw === '' ||
+            typeof raw === 'boolean'
+        ) continue;
+
+        const value = Number(raw);
+
+        if (!Number.isFinite(value)) continue;
+
+        const direction = String(r.arah_alarm || '').toUpperCase();
+
+        let range = r.range_threshold;
+
+        // Supabase dapat mengembalikan JSONB sebagai object
+        // atau string JSON, tergantung cara data diambil.
+        if (typeof range === 'string') {
+            try {
+                range = JSON.parse(range);
+            } catch {
+                range = null;
+            }
+        }
+
+        let hit = null;
+        let hasThreshold = false;
+
+        // Alarm HIGH: nilai semakin tinggi semakin berbahaya
+        if (direction === 'HIGH') {
+            const warn = Number(r.warn_threshold);
+            const crit = Number(r.crit_threshold);
+
+            if (r.warn_threshold != null && Number.isFinite(warn)) {
+                hasThreshold = true;
+
+                if (r.crit_threshold != null && Number.isFinite(crit) && value > crit) {
+                    hit = 'critical';
+                } else if (value > warn) {
+                    hit = 'warning';
+                }
+            }
+        }
+
+        // Alarm LOW: nilai semakin rendah semakin berbahaya
+        else if (direction === 'LOW') {
+            const warn = Number(r.warn_threshold);
+            const crit = Number(r.crit_threshold);
+
+            if (r.warn_threshold != null && Number.isFinite(warn)) {
+                hasThreshold = true;
+
+                if (r.crit_threshold != null && Number.isFinite(crit) && value < crit) {
+                    hit = 'critical';
+                } else if (value < warn) {
+                    hit = 'warning';
+                }
+            }
+        }
+
+        // Alarm RANGE: nilai terlalu rendah atau terlalu tinggi
+        else if (direction === 'RANGE' && range && typeof range === 'object') {
+            const {
+                crit_low,
+                warn_low,
+                warn_high,
+                crit_high
+            } = range;
+
+            const cl = Number(crit_low);
+            const wl = Number(warn_low);
+            const wh = Number(warn_high);
+            const ch = Number(crit_high);
+
+            const valid =
+                [cl, wl, wh, ch].every(Number.isFinite) &&
+                cl <= wl &&
+                wl < wh &&
+                wh <= ch;
+
+            if (valid) {
+                hasThreshold = true;
+
+                if (value < cl || value > ch) {
+                    hit = 'critical';
+                } else if (value < wl || value > wh) {
+                    hit = 'warning';
+                }
+            }
+        }
+
+        if (!hasThreshold) continue;
+
+        configured++;
+        checked++;
+
+        if (hit) {
+            if (
+                hit === 'critical' ||
+                (hit === 'warning' && worst === 'normal')
+            ) {
+                worst = hit;
+            }
+
+            issues.push(
+                `${r.label}: ${fmt(value)} ${r.unit || ''}`.trim()
+            );
+        }
+    }
+
+    if (!configured) {
+        return {
+            level: 'unknown',
+            label: 'No Threshold',
+            detail: 'Belum ada parameter dengan threshold yang valid',
+            checked: 0
+        };
+    }
+
+    return {
+        level: worst,
+        label: {
+            normal: 'Normal',
+            warning: 'Warning',
+            critical: 'Critical'
+        }[worst],
+        detail: issues.slice(0, 2).join(' · ') ||
+            'Parameter berbatas dalam kondisi normal',
+        checked
+    };
 }
-function equipmentRows(rows){const b=document.getElementById('equipmentRows');b.replaceChildren();for(const x of rows){const tr=document.createElement('tr');[x.label,fmt(x.count),dateFmt(x.record?.tanggal),x.evaluation.checked?`${x.evaluation.checked} parameter`:'—'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td);});const td=document.createElement('td'),badge=document.createElement('span');badge.className=`status ${x.evaluation.level}`;badge.textContent=x.evaluation.label;td.append(badge);tr.append(td);const d=document.createElement('td');d.className='status-detail';d.textContent=x.evaluation.detail;tr.append(d);b.append(tr);}}
-function picRows(rows){const b=document.getElementById('picRankingRows');b.replaceChildren();if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.className='empty';td.textContent='Belum ada data PIC pada periode ini.';tr.append(td);b.append(tr);return;}rows.forEach((x,i)=>{const tr=document.createElement('tr');[`#${i+1}`,x.name,fmt(x.count),`${x.modules}/9 modul`].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td);});if(i===0)tr.classList.add('pic-top');b.append(tr);});}
-export async function refreshOverview(getPeriod){const {from,to}=getPeriod();if(from&&to&&from>to){status('Periode tanggal tidak valid','error');defaults();return;}try{status('Menghubungkan Supabase…');await checkConnection();const [counts,energy,gas,water,fresh,limits,latest,ranking,airBaseline]=await Promise.all([Promise.all(modules.map(([t])=>countByDate(t,from,to))),fetchView('v_energi_harian',from,to),fetchView('v_gas_harian',from,to),fetchView('v_air_harian',from,to),fetchFreshness(),fetchMasterLimits(),fetchAllLatestMonitoring(),fetchPicRanking(from,to),fetchAirBaseline()]);const totals={energy:sum(energy),gas:sum(gas),water:sum(water)},latestMap=new Map(latest.map(x=>[x.table,x.record]));const rows=modules.map(([table,label],i)=>{const record=latestMap.get(table);return {label,count:counts[i],record,evaluation:evaluate(record,limits,table,airBaseline)};});const covered=rows.filter(x=>x.count>0).length;document.getElementById('kpiEquipment').textContent=`${covered}/9`;document.getElementById('kpiEquipmentNote').textContent=`${fmt(counts.reduce((a,b)=>a+b,0))} total record dari 9 modul`;document.getElementById('kpiEnergy').textContent=`${fmt(totals.energy)} kWh`;document.getElementById('kpiGas').textContent=`${fmt(totals.gas)} m³`;document.getElementById('kpiWater').textContent=`${fmt(totals.water)} m³`;document.getElementById('kpiFreshness').textContent=`${fresh.filter(x=>x.terakhir_input).length}/${fresh.length}`;equipmentRows(rows);picRows(ranking);chart('energyChart','energyEmpty',energy,'Energy','kWh',colors.energy);chart('gasChart','gasEmpty',gas,'Gas','m³',colors.gas);chart('waterChart','waterEmpty',water,'Water','m³',colors.water);status('Supabase terhubung','connected');}catch(err){console.error('Overview refresh failed:',err);status('Gagal memuat data Overview','error');defaults();['energyEmpty','gasEmpty','waterEmpty'].forEach(id=>empty(id,'Data gagal dimuat. Periksa koneksi atau izin akses Supabase.'));for(const id of ['equipmentRows','picRankingRows']){const b=document.getElementById(id);b.innerHTML='<tr><td colspan="6" class="empty">Data gagal dimuat. Periksa izin akses Supabase.</td></tr>';}}}
