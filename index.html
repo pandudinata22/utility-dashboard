@@ -13,8 +13,7 @@
 <body>
 <header class="topbar">
   <button class="menu-btn" id="menuToggle" aria-label="Buka menu" aria-expanded="false">☰</button>
-  <div class="brand"><strong>KOBE Utility Monitoring</strong><small>PT KOBE BOGA UTAMA · BOJONEGORO</small></div>
-  <div class="top-actions"><span class="env-pill">FRONTEND SCAFFOLD</span><span class="user-avatar">U</span><div class="user-label"><b>Utility User</b><small>Role belum dihubungkan</small></div></div>
+  <div class="brand"><strong>Utility Monitoring System</strong><small>PT Kobe Boga Utama · Plant Bojonegoro</small></div>
 </header>
 <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
   <div class="side-brand"><b>KOBE UTILITY</b><small>MONITORING WORKSPACE</small></div>
@@ -32,23 +31,28 @@
 </aside>
 <div class="backdrop" id="sidebarBackdrop"></div>
 <main class="main">
-  <section class="page-heading"><div><p class="eyebrow">UTILITY MONITORING / BOJONEGORO</p><h1 id="pageTitle">Dashboard Utama</h1><p id="pageDescription">Ringkasan kondisi equipment, konsumsi sumber daya, dan aktivitas monitoring.</p></div><div class="heading-meta"><b id="todayLabel">—</b><span id="databaseStatus" class="connection pending"><i></i> Menunggu konfigurasi Supabase</span></div></section>
-  <section class="filter-bar"><label>PERIODE</label><input type="date" id="dateFrom"><span>s/d</span><input type="date" id="dateTo"><button class="btn-light" id="todayButton">Hari ini</button><button class="btn-primary" id="refreshButton">↻ Refresh</button></section>
+  <section class="page-heading"><div><h1 id="pageTitle">Dashboard Utama</h1><p id="pageDescription">Ringkasan kondisi equipment, konsumsi sumber daya, dan aktivitas monitoring.</p></div><div class="heading-meta"><b id="todayLabel">—</b><span id="databaseStatus" class="connection pending"><i></i> Menunggu konfigurasi Supabase</span></div></section>
+  <section class="filter-bar"><label>PERIODE</label><div class="period-presets"><button class="btn-light preset-btn" data-period="day" id="dayButton">Day</button><button class="btn-light preset-btn" data-period="week" id="weekButton">Week</button><button class="btn-light preset-btn" data-period="month" id="monthButton">Month</button></div><span class="period-divider">|</span><input type="date" id="dateFrom" aria-label="Tanggal awal"><span>s/d</span><input type="date" id="dateTo" aria-label="Tanggal akhir"><button class="btn-primary" id="refreshButton">↻ Refresh</button></section>
   <div id="pageView">
-    <div class="section-head"><div><h2>UTILITY PERFORMANCE OVERVIEW</h2><p>Ringkasan monitoring sesuai periode yang dipilih.</p></div><span class="tag">STEP 3 DATABASE</span></div>
+    <div class="section-head"><div><h2>UTILITY PERFORMANCE OVERVIEW</h2><p>Ringkasan monitoring sesuai periode yang dipilih.</p></div></div>
     <section class="kpi-grid">
-      <article class="card kpi"><div class="kpi-head">Equipment Records <span class="kpi-icon indigo">▦</span></div><strong id="kpiEquipment">—</strong><small>Compressor, N2, Boiler, WTP, LVMDP</small></article>
+      <article class="card kpi"><div class="kpi-head">Equipment Reporting <span class="kpi-icon indigo">▦</span></div><strong id="kpiEquipment">—</strong><small id="kpiEquipmentNote">Modul equipment dengan data pada periode ini</small></article>
       <article class="card kpi"><div class="kpi-head">Energy Consumption <span class="kpi-icon blue">ϟ</span></div><strong id="kpiEnergy">—</strong><small>kWh · berdasarkan pakai meter</small></article>
       <article class="card kpi"><div class="kpi-head">Gas Consumption <span class="kpi-icon teal">◌</span></div><strong id="kpiGas">—</strong><small>m³ · berdasarkan pakai meter</small></article>
       <article class="card kpi"><div class="kpi-head">Water Consumption <span class="kpi-icon cyan">≈</span></div><strong id="kpiWater">—</strong><small>m³ · total pakai</small></article>
       <article class="card kpi"><div class="kpi-head">Data Freshness <span class="kpi-icon amber">◷</span></div><strong id="kpiFreshness">—</strong><small>Modul dengan timestamp terakhir</small></article>
     </section>
-    <section class="content-grid">
-      <article class="card panel"><div class="panel-head"><div><h3>Equipment Status Overview</h3><p>Update terakhir dari lima modul utama</p></div><span class="tag">5 MODULES</span></div><div class="table-wrap"><table><thead><tr><th>MODUL</th><th>JUMLAH DATA</th><th>UPDATE TERAKHIR</th><th>STATUS DATA</th></tr></thead><tbody id="equipmentRows"><tr><td colspan="4" class="empty">Menunggu koneksi database</td></tr></tbody></table></div></article>
-      <article class="card panel"><div class="panel-head"><div><h3>Resource Consumption</h3><p>Total dalam rentang tanggal</p></div></div><div class="resource-list"><div><span>Energy</span><b id="resourceEnergy">— kWh</b></div><div><span>Gas</span><b id="resourceGas">— m³</b></div><div><span>Water</span><b id="resourceWater">— m³</b></div></div><div class="note">Konsumsi dihitung dari kolom pemakaian (pakai_*), bukan menjumlahkan counter meter kumulatif.</div></article>
+    <section class="card panel equipment-panel">
+      <div class="panel-head"><div><h3>Equipment Condition & Monitoring Status</h3><p>Status dihitung dari parameter terbaru dan batas Warning/Critical pada Master Batas.</p></div><div class="status-legend"><span class="legend normal">Normal</span><span class="legend warning">Warning</span><span class="legend critical">Critical</span><span class="legend unknown">No Data</span></div></div>
+      <div class="table-wrap"><table><thead><tr><th>EQUIPMENT</th><th>RECORD PERIODE</th><th>UPDATE TERAKHIR</th><th>PARAMETER TERUKUR</th><th>STATUS</th><th>INDIKASI</th></tr></thead><tbody id="equipmentRows"><tr><td colspan="6" class="empty">Menunggu koneksi database</td></tr></tbody></table></div>
+      <div class="note">Status Normal/Warning/Critical dievaluasi dari nilai parameter terakhir terhadap konfigurasi <code>master_batas</code>. Status ini merupakan indikator parameter monitoring, bukan pengganti inspeksi keselamatan atau verifikasi kondisi fisik.</div>
     </section>
-    <section class="content-grid lower-grid"><article class="card panel trend-panel"><div class="panel-head"><div><h3>Resource Consumption Trend</h3><p>Grafik dipisah berdasarkan satuan agar skala tidak tercampur</p></div></div><div class="trend-grid"><div class="trend-card"><b>Energy <small>(kWh)</small></b><div class="chart-wrap"><canvas id="energyChart"></canvas><div id="energyEmpty" class="chart-empty">Belum ada data energi.</div></div></div><div class="trend-card"><b>Gas <small>(m³)</small></b><div class="chart-wrap"><canvas id="gasChart"></canvas><div id="gasEmpty" class="chart-empty">Belum ada data gas.</div></div></div><div class="trend-card"><b>Water <small>(m³)</small></b><div class="chart-wrap"><canvas id="waterChart"></canvas><div id="waterEmpty" class="chart-empty">Belum ada data air.</div></div></div></div></article><article class="card panel"><div class="panel-head"><div><h3>Recent Monitoring Activity</h3><p>Aktivitas input terbaru</p></div></div><div id="recentActivity" class="activity-list"><div class="empty">Belum ada data yang dimuat.</div></div></article></section>
-    <div class="disclaimer">Status Warning/Critical belum dihitung pada scaffold ini. Klasifikasi hanya akan diaktifkan setelah aturan dan batas parameter tiap field diverifikasi dari <code>master_batas</code>.</div>
+    <section class="card panel trend-panel trend-wide"><div class="panel-head"><div><h3>Resource Consumption Trend</h3><p>Tren harian dengan skala dan warna terpisah untuk setiap jenis konsumsi.</p></div></div><div class="trend-grid">
+      <div class="trend-card energy-card"><div class="trend-title"><span class="trend-dot energy-dot"></span><b>Energy</b><small>kWh</small></div><div class="chart-wrap"><canvas id="energyChart"></canvas><div id="energyEmpty" class="chart-empty">Belum ada data energi.</div></div></div>
+      <div class="trend-card gas-card"><div class="trend-title"><span class="trend-dot gas-dot"></span><b>Gas</b><small>m³</small></div><div class="chart-wrap"><canvas id="gasChart"></canvas><div id="gasEmpty" class="chart-empty">Belum ada data gas.</div></div></div>
+      <div class="trend-card water-card"><div class="trend-title"><span class="trend-dot water-dot"></span><b>Water</b><small>m³</small></div><div class="chart-wrap"><canvas id="waterChart"></canvas><div id="waterEmpty" class="chart-empty">Belum ada data air.</div></div></div>
+    </div></section>
+
   </div>
 </main>
 <script src="assets/js/config/supabase-config.js"></script><script type="module" src="assets/js/app.js"></script>
