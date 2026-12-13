@@ -11,3 +11,6 @@ export async function countByDate(table,from,to){const db=getClient();let q=db.f
 export async function fetchView(view,from,to){const db=getClient();let q=db.from(view).select('*').order('tanggal',{ascending:true});if(from)q=q.gte('tanggal',from);if(to)q=q.lte('tanggal',to);const {data,error}=await q;if(error)throw error;return data||[];}
 export async function fetchFreshness(){const {data,error}=await getClient().from('v_kesegaran_data').select('*');if(error)throw error;return data||[];}
 export async function fetchRecent(table){const {data,error}=await getClient().from(table).select('id,tanggal,jam,shift,pic,waktu_submit').order('waktu_submit',{ascending:false}).limit(5);if(error)throw error;return data||[];}
+
+export async function fetchMasterLimits(){const {data,error}=await getClient().from('master_batas').select('modul,field,label,unit,warn_low,warn_high,crit_low,crit_high');if(error)throw error;return data||[];}
+export async function fetchLatestEquipment(table){const {data,error}=await getClient().from(table).select('*').order('waktu_submit',{ascending:false}).limit(1);if(error)throw error;return data?.[0]||null;}
