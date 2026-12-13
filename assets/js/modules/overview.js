@@ -146,8 +146,13 @@ function chart(id, eid, rows, label, unit, color) {
     });
 }
 
-function evaluate(record, limits, table, airBaseline = null) {
-    if (!record) {
+function evaluate(recordOrRecords, limits, table, airBaseline = null) {
+    const records = Array.isArray(recordOrRecords)
+        ? recordOrRecords
+        : (recordOrRecords ? [recordOrRecords] : []);
+    const latestRecord = records[0] || null;
+
+    if (!latestRecord) {
         return {
             level: 'unknown',
             label: 'No Data',
@@ -220,10 +225,18 @@ function evaluate(record, limits, table, airBaseline = null) {
     let checked = 0;
 
     for (const r of rules) {
-        const raw = record[r.field];
+        // Cari nilai terakhir yang benar-benar terisi untuk setiap parameter.
+        // Record terbaru boleh NULL (misalnya equipment sedang IDLE); gunakan
+        // pembacaan valid sebelumnya untuk parameter tersebut.
+        const sourceRecord = records.find(item => {
+            const candidate = item?.[r.field];
+            return candidate != null && candidate !== '' && typeof candidate !== 'boolean'
+                && Number.isFinite(Number(candidate));
+        });
 
-        if (raw == null || raw === '' || typeof raw === 'boolean') continue;
+        if (!sourceRecord) continue;
 
+        const raw = sourceRecord[r.field];
         const value = Number(raw);
         if (!Number.isFinite(value)) continue;
 
@@ -448,16 +461,18 @@ export async function refreshOverview(getPeriod) {
             water: sum(water)
         };
 
-        const latestMap = new Map(latest.map(x => [x.table, x.record]));
+        const latestMap = new Map(latest.map(x => [x.table, x]));
 
         const rows = modules.map(([table, label], i) => {
-            const record = latestMap.get(table);
+            const monitoring = latestMap.get(table);
+            const record = monitoring?.record || null;
+            const records = monitoring?.records || (record ? [record] : []);
 
             return {
                 label,
                 count: counts[i],
                 record,
-                evaluation: evaluate(record, limits, table, airBaseline)
+                evaluation: evaluate(records, limits, table, airBaseline)
             };
         });
 
