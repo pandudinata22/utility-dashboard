@@ -133,13 +133,16 @@ export async function fetchAllLatestMonitoring() {
                 .from(table)
                 .select('*')
                 .order('waktu_submit', { ascending: false })
-                .limit(1);
+                .limit(100);
 
             if (error) throw new Error(`Monitoring ${table}: ${error.message}`);
 
+            const records = data || [];
+
             return {
                 table,
-                record: data?.[0] || null
+                record: records[0] || null,
+                records
             };
         })
     );
