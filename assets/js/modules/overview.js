@@ -218,7 +218,13 @@ function evaluate(recordOrRecords, limits, table, airBaseline = null) {
         };
     }
 
-    const rules = limits.filter(x => x.modul === table);
+    const masterModule = {
+    n2_generator: 'n2'
+}[table] || table;
+
+const rules = limits.filter(
+    x => x.modul === masterModule
+);
 
     let worst = 'normal';
     const issues = [];
