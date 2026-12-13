@@ -1,49 +1,46 @@
 import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
-
-const TABLE = 'lvmdp';
-const TITLE = 'LVMDP';
-const DESCRIPTION = 'Low Voltage Main Distribution Panel';
-const FIELDS = [('l147_kva', 'LVMDP 147 kVA', 'kVA'), ('l197_kva', 'LVMDP 197 kVA', 'kVA'), ('l555_kva', 'LVMDP 555 kVA', 'kVA'), ('l147_pf', 'PF 147', 'PF'), ('l197_pf', 'PF 197', 'PF'), ('l555_pf', 'PF 555', 'PF')];
-let chart = null;
-const fmt = v => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function status(value, rule) {
-  if (value == null || value === '' || !rule) return 'unknown';
-  const n = Number(value), dir = String(rule.arah_alarm || '').toUpperCase();
-  if (!Number.isFinite(n)) return 'unknown';
-  if (dir === 'HIGH') return rule.crit_threshold != null && n > Number(rule.crit_threshold) ? 'critical' : rule.warn_threshold != null && n > Number(rule.warn_threshold) ? 'warning' : 'normal';
-  if (dir === 'LOW') return rule.crit_threshold != null && n < Number(rule.crit_threshold) ? 'critical' : rule.warn_threshold != null && n < Number(rule.warn_threshold) ? 'warning' : 'normal';
-  if (dir === 'RANGE') {
-    let r = rule.range_threshold; if (typeof r === 'string') { try { r = JSON.parse(r); } catch { return 'unknown'; } }
-    if (!r) return 'unknown';
-    return n < Number(r.crit_low) || n > Number(r.crit_high) ? 'critical' : n < Number(r.warn_low) || n > Number(r.warn_high) ? 'warning' : 'normal';
-  }
-  return 'unknown';
+const CFG = {'table': 'lvmdp', 'title': 'LVMDP & TRANSFORMER', 'desc': 'Monitoring parameter listrik feeder dan kondisi temperatur transformer.', 'params': [('l147_kva', 'L147 Load', 'kVA'), ('l147_kw', 'L147 Active Power', 'kW'), ('l147_v', 'L147 Voltage', 'V'), ('l147_a', 'L147 Current', 'A'), ('l147_pf', 'L147 Power Factor', 'PF'), ('l197_kva', 'L197 Load', 'kVA'), ('l197_kw', 'L197 Active Power', 'kW'), ('l197_v', 'L197 Voltage', 'V'), ('l197_a', 'L197 Current', 'A'), ('l197_pf', 'L197 Power Factor', 'PF'), ('l555_kva', 'L555 Load', 'kVA'), ('l555_kw', 'L555 Active Power', 'kW'), ('l555_v', 'L555 Voltage', 'V'), ('l555_a', 'L555 Current', 'A'), ('l555_pf', 'L555 Power Factor', 'PF'), ('t630_suhu_busbar_c', 'T630 Busbar Temp', '°C'), ('t630_suhu_oli_c', 'T630 Oil Temp', '°C'), ('t2000_suhu_busbar_c', 'T2000 Busbar Temp', '°C'), ('t2000_suhu_oli_c', 'T2000 Oil Temp', '°C')], 'texts': [('l147_balance_v', 'L147 Voltage Balance'), ('l147_balance_a', 'L147 Current Balance'), ('l197_balance_v', 'L197 Voltage Balance'), ('l197_balance_a', 'L197 Current Balance'), ('l555_balance_v', 'L555 Voltage Balance'), ('l555_balance_a', 'L555 Current Balance'), ('t630_level_oli', 'T630 Oil Level'), ('t630_bocor', 'T630 Leakage'), ('t2000_level_oli', 'T2000 Oil Level'), ('t2000_bocor', 'T2000 Leakage')], 'group': None};
+let rows=[], limits=[], period={}, trendChart=null, inspectionChart=null;
+let trendField=CFG.params[0]?.[0] || 'skor_pct';
+let trendGroup='ALL', inspectionField=CFG.texts[0]?.[0] || '';
+const fmt=v=>Number(v).toLocaleString('id-ID',{maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function evaluate(v,r){ if(v==null||v===''||!r)return 'unknown'; const n=Number(v),d=String(r.arah_alarm||'').toUpperCase(); if(!Number.isFinite(n))return 'unknown';
+ if(d==='HIGH')return r.crit_threshold!=null&&n>Number(r.crit_threshold)?'critical':r.warn_threshold!=null&&n>Number(r.warn_threshold)?'warning':'normal';
+ if(d==='LOW')return r.crit_threshold!=null&&n<Number(r.crit_threshold)?'critical':r.warn_threshold!=null&&n<Number(r.warn_threshold)?'warning':'normal';
+ if(d==='RANGE'){let x=r.range_threshold;if(typeof x==='string'){try{x=JSON.parse(x)}catch{return 'unknown'}} if(!x)return 'unknown';return n<Number(x.crit_low)||n>Number(x.crit_high)?'critical':n<Number(x.warn_low)||n>Number(x.warn_high)?'warning':'normal'} return 'unknown'; }
+const statusLabel=s=>({normal:'Normal',warning:'Warning',critical:'Critical',unknown:'No Limit / No Data'}[s]||s);
+const latest=f=>rows.find(r=>r[f]!==null&&r[f]!==undefined&&r[f]!=='');
+function getRule(f){return limits.find(x=>x.modul===CFG.table&&x.field===f)||limits.find(x=>x.modul===CFG.table.replace('_','')&&x.field===f)}
+function state(f,v){return evaluate(v,getRule(f))}
+function renderShell(){document.getElementById('pageView').innerHTML=`<style>
+.utility-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin:14px 0 18px}
+.utility-module-card{background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:13px;padding:16px;min-width:0}
+.utility-module-card small{display:block;color:var(--muted,#64748b);font-size:11px;margin-bottom:8px}
+.utility-module-card strong{font-size:25px;display:block;line-height:1.2;margin-bottom:8px;overflow-wrap:anywhere}
+.utility-module-card .sub{font-size:11px;color:var(--muted,#64748b)}
+.utility-module-card .state{display:inline-block;border-radius:20px;padding:4px 8px;font-size:10px;font-weight:700;background:#f1f5f9;color:#64748b}
+.utility-module-card .state.normal{background:#dcfce7;color:#166534}.utility-module-card .state.warning{background:#fef3c7;color:#92400e}.utility-module-card .state.critical{background:#fee2e2;color:#991b1b}
+.utility-module-filters{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0 18px}.utility-module-filters label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);font-weight:600;min-width:190px;flex:1}
+.utility-module-filters select{padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:inherit}
+.utility-module-chart{height:350px;position:relative}.utility-module-chart canvas{width:100%!important;height:100%!important}
+.utility-module-textgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.utility-module-text{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)}.utility-module-text b{display:block;font-size:12px;margin-bottom:6px}.utility-module-text span{font-size:13px}
+@media(max-width:640px){.utility-module-chart{height:290px}}
+</style>
+<div class="section-head"><div><h2>LVMDP & TRANSFORMER</h2><p>Monitoring parameter listrik feeder dan kondisi temperatur transformer.</p></div><span class="tag">LIVE MONITORING</span></div>
+<section class="utility-module-grid" id="moduleKpis"></section>
+<section class="card panel"><div class="panel-head"><div><h3>Parameter Trend</h3><p>Tren historis sesuai periode dan parameter yang dipilih.</p></div></div><div class="utility-module-filters"><label>Parameter<select id="moduleTrendField">${CFG.params.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></label>${'<label>Unit<select id="moduleGroup"><option value="ALL">Semua</option></select></label>' if group else ''}</div><div class="utility-module-chart"><canvas id="moduleTrend"></canvas><div class="chart-empty" id="moduleTrendEmpty">Belum ada data historis.</div></div></section>
+<section class="card panel"><div class="panel-head"><div><h3>Operational Checklist & Condition</h3><p>Catatan inspeksi dan kondisi operasional terbaru.</p></div></div><div class="utility-module-textgrid" id="moduleTextStatus"></div><div class="utility-module-filters"><label>Indikator<select id="moduleInspectionField">${CFG.texts.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></label></div><div class="utility-module-chart"><canvas id="moduleInspection"></canvas><div class="chart-empty" id="moduleInspectionEmpty">Belum ada data inspeksi.</div></div></section>
+<section class="card panel"><div class="panel-head"><div><h3>Data History</h3><p>Riwayat pencatatan sesuai filter periode.</p></div><span class="tag">${CFG.table}</span></div><div class="table-wrap"><table><thead id="moduleHistoryHead"></thead><tbody id="moduleHistoryBody"></tbody></table></div></section>`;
+ document.getElementById('moduleTrendField').value=trendField;
+ document.getElementById('moduleTrendField').onchange=e=>{trendField=e.target.value;renderTrend()};
+ const g=document.getElementById('moduleGroup');if(g){const vals=[...new Set(rows.map(r=>r[CFG.group]).filter(Boolean))];g.innerHTML='<option value="ALL">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');g.value=trendGroup;g.onchange=e=>{trendGroup=e.target.value;renderTrend()}}
+ const i=document.getElementById('moduleInspectionField');if(i){i.value=inspectionField;i.onchange=e=>{inspectionField=e.target.value;renderInspection()}}
 }
-export async function refreshlvmdp(period = {}) {
-  const host = document.getElementById('pageView');
-  if (!host) return;
-  host.innerHTML = `<section class="card panel"><div class="panel-head"><div><h3>${TITLE} Monitoring</h3><p>Memuat data dari tabel ${TABLE}...</p></div></div></section>`;
-  try {
-    const db = getClient();
-    let q = db.from(TABLE).select('*').order('waktu_submit', { ascending: false }).limit(250);
-    if (period?.from) q = q.gte('tanggal', period.from);
-    if (period?.to) q = q.lte('tanggal', period.to);
-    const [{ data, error }, limits] = await Promise.all([q, fetchMasterLimits()]);
-    if (error) throw error;
-    const rows = data || [], latest = rows[0] || null;
-    const rules = limits.filter(x => x.modul === TABLE);
-    const fields = FIELDS.filter(([key]) => rows.some(r => r[key] !== null && r[key] !== undefined && r[key] !== ''));
-    const cards = fields.map(([key,label,unit]) => {
-      const rec = rows.find(r => r[key] !== null && r[key] !== undefined && r[key] !== '');
-      const rule = rules.find(x => x.field === key), st = rec ? status(rec[key], rule) : 'unknown';
-      return `<div class="card kpi"><div class="kpi-head">${label}<i class="kpi-icon blue">◉</i></div><strong>${rec ? esc(fmt(rec[key])) : '—'} <small style="display:inline">${unit}</small></strong><small><span class="status ${st}">${({normal:'Normal',warning:'Warning',critical:'Critical',unknown:'No Data'})[st]}</span></small></div>`;
-    }).join('');
-    const meta = latest ? `${esc(latest.tanggal || '—')} ${esc(latest.jam || '')} · Shift ${esc(latest.shift ?? '—')} · PIC ${esc(latest.pic || '—')}` : 'Belum ada data pada periode ini';
-    const headers = fields.map(([k,l,u]) => `<th>${l} (${u})</th>`).join('');
-    const body = rows.slice(0,30).map(r => `<tr><td>${esc(r.tanggal || '—')} ${esc(r.jam || '')}</td><td>${esc(r.shift ?? '—')}</td><td>${esc(r.pic || '—')}</td>${fields.map(([k]) => `<td>${r[k] == null || r[k] === '' ? '—' : esc(fmt(r[k]))}</td>`).join('')}</tr>`).join('');
-    host.innerHTML = `<div class="section-head"><div><h2>${TITLE.toUpperCase()} · MONITORING</h2><p>${DESCRIPTION}</p></div><span class="tag">${rows.length} RECORD</span></div><div class="kpi-grid">${cards || '<div class="card panel">Belum ada parameter numerik untuk ditampilkan.</div>'}</div><section class="card panel" style="margin-top:16px"><div class="panel-head"><div><h3>Data Terakhir</h3><p>${meta}</p></div><span class="tag">${TABLE}</span></div><div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Shift</th><th>PIC</th>${headers}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${3+fields.length}">Tidak ada data pada periode yang dipilih.</td></tr>`}</tbody></table></div></section>`;
-  } catch (err) {
-    host.innerHTML = `<section class="card placeholder"><div class="placeholder-icon">!</div><h2>Gagal memuat ${TITLE}</h2><p>${esc(err?.message || err)}</p><span class="tag">SUPABASE ERROR</span></section>`;
-  }
-}
+function renderKpis(){const box=document.getElementById('moduleKpis');const r=rows[0];if(!r){box.innerHTML='<div class="card">Belum ada data pada periode ini.</div>';return} const all=CFG.params.map(([f,n,u])=>{const rec=latest(f);return {f,n,u,v:rec?.[f],s:state(f,rec?.[f])}});box.innerHTML=all.map(x=>`<article class="utility-module-card"><small>${esc(x.n)}</small><strong>${x.v==null||x.v===''?'—':fmt(x.v)} <span style="font-size:12px;font-weight:500">${esc(x.u||'')}</span></strong><span class="state ${x.s}">${statusLabel(x.s)}</span></article>`).join('');}
+function renderTrend(){if(trendChart){trendChart.destroy();trendChart=null}const list=rows.filter(r=>!CFG.group||trendGroup==='ALL'||String(r[CFG.group])===trendGroup).filter(r=>r[trendField]!=null&&r[trendField]!=='').slice().reverse();const empty=document.getElementById('moduleTrendEmpty');if(!list.length||!window.Chart){empty.style.display='grid';return}empty.style.display='none';trendChart=new Chart(document.getElementById('moduleTrend'),{type:'line',data:{labels:list.map(r=>`${r.tanggal||''} ${String(r.jam||'').slice(0,5)}`),datasets:[{label:CFG.params.find(x=>x[0]===trendField)?.[1]||trendField,data:list.map(r=>Number(r[trendField])),borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,.12)',fill:true,tension:.25,pointRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true}},scales:{y:{beginAtZero:false}}}})}
+function classify(v){const s=String(v??'').trim().toLowerCase();if(!s)return 'unknown';if(/tidak ada|tidak|normal|baik|bagus|aman|ok|clear|off|no|false|green|selesai|done/.test(s))return 'good';if(/ada|bocor|abnormal|alarm|error|rusak|aktif|yes|true|red|belum|jelek/.test(s))return 'bad';return 'unknown'}
+function renderInspection(){const box=document.getElementById('moduleTextStatus');const r=rows[0]||{};box.innerHTML=CFG.texts.length?CFG.texts.map(([f,n])=>`<div class="utility-module-text"><b>${esc(n)}</b><span>${esc(r[f]??'—')}</span></div>`).join(''):'<div class="utility-module-text">Tidak ada field inspeksi teks.</div>';if(inspectionChart){inspectionChart.destroy();inspectionChart=null}if(!inspectionField)return;const tally={good:0,bad:0,unknown:0};rows.forEach(x=>tally[classify(x[inspectionField])]++);const empty=document.getElementById('moduleInspectionEmpty');if(!rows.length||!window.Chart){empty.style.display='grid';return}empty.style.display='none';inspectionChart=new Chart(document.getElementById('moduleInspection'),{type:'bar',data:{labels:['Baik / Normal','Perlu Perhatian','Tidak Terklasifikasi'],datasets:[{label:'Jumlah record',data:[tally.good,tally.bad,tally.unknown],backgroundColor:['#16a34a','#dc2626','#94a3b8']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}})}
+function renderHistory(){const fields=['waktu_submit','shift','pic',...CFG.params.map(x=>x[0]),...CFG.texts.map(x=>x[0])];document.getElementById('moduleHistoryHead').innerHTML='<tr>'+fields.map(f=>`<th>${esc(f.replaceAll('_',' ').toUpperCase())}</th>`).join('')+'</tr>';document.getElementById('moduleHistoryBody').innerHTML=rows.length?rows.map(r=>'<tr>'+fields.map(f=>`<td>${esc(r[f]??'—')}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${fields.length}" class="empty">Belum ada data pada periode terpilih.</td></tr>`}
+export async function refresh_lvmdp(getPeriod){try{period=typeof getPeriod==='function'?getPeriod():getPeriod||{};const db=getClient();const [q,l]=await Promise.all([(()=>{let x=db.from(CFG.table).select('*').order('waktu_submit',{ascending:false}).limit(500);if(period.from)x=x.gte('tanggal',period.from);if(period.to)x=x.lte('tanggal',period.to);return x})(),fetchMasterLimits()]);if(q.error)throw q.error;rows=q.data||[];limits=l||[];renderShell();renderKpis();renderTrend();renderInspection();renderHistory();}catch(e){document.getElementById('pageView').innerHTML=`<section class="card panel"><h3>Gagal memuat ${CFG.title}</h3><p>${esc(e.message||e)}</p></section>`;console.error(e)}}
