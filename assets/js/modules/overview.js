@@ -1,92 +1,14 @@
-import {checkConnection,countByDate,fetchView,fetchFreshness,fetchRecent} from '../services/supabase-client.js';
-
-const equipment=[['kompresor','Compressor'],['n2_generator','N2 Generator'],['boiler','Boiler'],['wtp','WTP'],['lvmdp','LVMDP']];
-const recentTables=['kompresor','n2_generator','boiler','wtp','lvmdp','energi','gas','air','kebersihan'];
+import {checkConnection,countByDate,fetchView,fetchFreshness,fetchMasterLimits,fetchLatestEquipment} from '../services/supabase-client.js';
+const equipment=[['kompresor','Compressor','kompresor'],['n2_generator','N2 Generator','n2'],['boiler','Boiler','boiler'],['wtp','WTP','wtp'],['lvmdp','LVMDP','lvmdp']];
 const fmt=n=>Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2});
 const dateFmt=v=>v?new Intl.DateTimeFormat('id-ID',{dateStyle:'medium'}).format(new Date(`${v}T00:00:00`)):'—';
 const chartInstances={};
-
-function status(msg,state='pending'){
- const el=document.getElementById('databaseStatus');
- el.className=`connection ${state}`;
- el.replaceChildren();
- const dot=document.createElement('i');
- el.append(dot,document.createTextNode(msg));
-}
-function sum(rows,key='total_pakai'){
- return rows.reduce((a,r)=>a+(Number(r[key])||0),0);
-}
-function setKpiDefaults(){
- ['kpiEquipment','kpiEnergy','kpiGas','kpiWater','kpiFreshness'].forEach(id=>{document.getElementById(id).textContent='—';});
- ['resourceEnergy','resourceGas','resourceWater'].forEach(id=>{document.getElementById(id).textContent='—';});
-}
-function showEmpty(id,message){
- const el=document.getElementById(id);el.textContent=message;el.style.display='grid';
-}
-function renderSingleChart(canvasId,emptyId,rows,label,unit){
- const canvas=document.getElementById(canvasId),empty=document.getElementById(emptyId);
- if(chartInstances[canvasId]){chartInstances[canvasId].destroy();delete chartInstances[canvasId];}
- const valid=rows.filter(r=>r.tanggal&&r.total_pakai!==null&&r.total_pakai!==undefined);
- if(!window.Chart){showEmpty(emptyId,'Chart.js tidak berhasil dimuat.');return;}
- if(!valid.length){showEmpty(emptyId,`Tidak ada data ${label.toLowerCase()} pada periode ini.`);return;}
- empty.style.display='none';
- chartInstances[canvasId]=new Chart(canvas,{type:'line',data:{labels:valid.map(r=>dateFmt(r.tanggal)),datasets:[{label,data:valid.map(r=>Number(r.total_pakai)||0),borderWidth:2,pointRadius:2,pointHoverRadius:4,tension:.28,fill:false}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${fmt(ctx.parsed.y)} ${unit}`}}},scales:{x:{ticks:{maxTicksLimit:7,maxRotation:0}},y:{beginAtZero:true,ticks:{callback:value=>fmt(value)}}}}});
-}
-function renderEquipmentRows(counts,fresh){
- const tbody=document.getElementById('equipmentRows');tbody.replaceChildren();
- for(let i=0;i<equipment.length;i++){
-  const [table,label]=equipment[i],row=fresh.find(x=>x.modul===table),tr=document.createElement('tr');
-  const values=[label,fmt(counts[i]),dateFmt(row?.tanggal_terakhir)];
-  values.forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.appendChild(td);});
-  const td=document.createElement('td'),badge=document.createElement('span');badge.className=`status ${row?.terakhir_input?'ok':'neutral'}`;badge.textContent=row?.terakhir_input?'Data tersedia':'Belum ada data';td.appendChild(badge);tr.appendChild(td);tbody.appendChild(tr);
- }
-}
-async function renderRecent(){
- const target=document.getElementById('recentActivity');target.replaceChildren();
- const results=await Promise.allSettled(recentTables.map(async table=>(await fetchRecent(table)).map(row=>({...row,modul:table}))));
- const rows=results.flatMap(result=>result.status==='fulfilled'?result.value:[]).sort((a,b)=>new Date(b.waktu_submit||0)-new Date(a.waktu_submit||0)).slice(0,7);
- if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Belum ada aktivitas yang dapat ditampilkan.';target.appendChild(empty);return;}
- rows.forEach(row=>{
-  const item=document.createElement('div');item.className='activity-row';
-  const title=document.createElement('b');title.textContent=row.modul.replace('_',' ').toUpperCase();
-  const meta=document.createElement('span');meta.textContent=`${dateFmt(row.tanggal)} · Shift ${row.shift??'—'}`;
-  const pic=document.createElement('small');pic.textContent=row.pic||'PIC belum diisi';
-  item.append(title,meta,pic);target.appendChild(item);
- });
-}
-
-export async function refreshOverview(getPeriod){
- const {from,to}=getPeriod();
- if(from&&to&&from>to){status('Periode tanggal tidak valid','error');setKpiDefaults();return;}
- try{
-  status('Menghubungkan Supabase…');
-  await checkConnection();
-  const counts=await Promise.all(equipment.map(([table])=>countByDate(table,from,to)));
-  const [energy,gas,water,fresh]=await Promise.all([
-   fetchView('v_energi_harian',from,to),fetchView('v_gas_harian',from,to),fetchView('v_air_harian',from,to),fetchFreshness()
-  ]);
-  const totals={energy:sum(energy),gas:sum(gas),water:sum(water)};
-  document.getElementById('kpiEquipment').textContent=fmt(counts.reduce((a,b)=>a+b,0));
-  document.getElementById('kpiEnergy').textContent=`${fmt(totals.energy)} kWh`;
-  document.getElementById('kpiGas').textContent=`${fmt(totals.gas)} m³`;
-  document.getElementById('kpiWater').textContent=`${fmt(totals.water)} m³`;
-  document.getElementById('resourceEnergy').textContent=`${fmt(totals.energy)} kWh`;
-  document.getElementById('resourceGas').textContent=`${fmt(totals.gas)} m³`;
-  document.getElementById('resourceWater').textContent=`${fmt(totals.water)} m³`;
-  renderEquipmentRows(counts,fresh);
-  const active=fresh.filter(row=>row.terakhir_input).length;
-  document.getElementById('kpiFreshness').textContent=`${active}/${fresh.length}`;
-  renderSingleChart('energyChart','energyEmpty',energy,'Energy','kWh');
-  renderSingleChart('gasChart','gasEmpty',gas,'Gas','m³');
-  renderSingleChart('waterChart','waterEmpty',water,'Water','m³');
-  await renderRecent();
-  status('Supabase terhubung','connected');
- }catch(err){
-  console.error('Overview refresh failed:',err);
-  status('Gagal memuat data Overview','error');
-  setKpiDefaults();
-  ['energyEmpty','gasEmpty','waterEmpty'].forEach(id=>showEmpty(id,'Data gagal dimuat. Periksa koneksi atau izin akses Supabase.'));
-  const tbody=document.getElementById('equipmentRows');tbody.innerHTML='<tr><td colspan="4" class="empty">Data gagal dimuat.</td></tr>';
-  document.getElementById('recentActivity').textContent='Data aktivitas gagal dimuat.';
- }
-}
+const colors={energy:'#2563eb',gas:'#d97706',water:'#0f9d9a'};
+function status(msg,state='pending'){const el=document.getElementById('databaseStatus');el.className=`connection ${state}`;el.replaceChildren();const dot=document.createElement('i');el.append(dot,document.createTextNode(msg));}
+function sum(rows,key='total_pakai'){return rows.reduce((a,r)=>a+(Number(r[key])||0),0);}
+function setKpiDefaults(){['kpiEquipment','kpiEnergy','kpiGas','kpiWater','kpiFreshness'].forEach(id=>document.getElementById(id).textContent='—');document.getElementById('kpiEquipmentNote').textContent='Data belum berhasil dimuat';}
+function showEmpty(id,message){const el=document.getElementById(id);el.textContent=message;el.style.display='grid';}
+function renderSingleChart(canvasId,emptyId,rows,label,unit,color){const canvas=document.getElementById(canvasId),empty=document.getElementById(emptyId);if(chartInstances[canvasId]){chartInstances[canvasId].destroy();delete chartInstances[canvasId];}const valid=rows.filter(r=>r.tanggal&&r.total_pakai!==null&&r.total_pakai!==undefined);if(!window.Chart){showEmpty(emptyId,'Chart.js tidak berhasil dimuat.');return;}if(!valid.length){showEmpty(emptyId,`Tidak ada data ${label.toLowerCase()} pada periode ini.`);return;}empty.style.display='none';chartInstances[canvasId]=new Chart(canvas,{type:'line',data:{labels:valid.map(r=>dateFmt(r.tanggal)),datasets:[{label,data:valid.map(r=>Number(r.total_pakai)||0),borderColor:color,backgroundColor:color+'18',pointBackgroundColor:color,pointBorderColor:'#fff',pointBorderWidth:2,borderWidth:2.5,pointRadius:2.5,pointHoverRadius:5,tension:.32,fill:true}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${fmt(ctx.parsed.y)} ${unit}`}}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:7,maxRotation:0,color:'#8792a3',font:{size:10}}},y:{beginAtZero:true,grid:{color:'#edf1f6'},ticks:{callback:value=>fmt(value),color:'#8792a3',font:{size:10}}}}}});}
+function evaluateEquipment(record,limits){if(!record)return {level:'unknown',label:'No Data',detail:'Belum ada data'};let worst='normal',issues=[],checked=0;for(const rule of limits){const raw=record[rule.field];if(raw===null||raw===undefined||raw===''||typeof raw==='boolean')continue;const value=Number(raw);if(!Number.isFinite(value))continue;const checks=[['critical',rule.crit_low!=null&&value<Number(rule.crit_low)],['critical',rule.crit_high!=null&&value>Number(rule.crit_high)],['warning',rule.warn_low!=null&&value<Number(rule.warn_low)],['warning',rule.warn_high!=null&&value>Number(rule.warn_high)]];checked++;const hit=checks.find(x=>x[1]);if(hit){if(hit[0]==='critical'||(hit[0]==='warning'&&worst==='normal'))worst=hit[0];issues.push(`${rule.label}: ${fmt(value)} ${rule.unit||''}`.trim());}}const labels={normal:'Normal',warning:'Warning',critical:'Critical',unknown:'No Data'};return {level:checked?worst:'unknown',label:checked?labels[worst]:'No Threshold',detail:issues.slice(0,2).join(' · ')||(checked?'Parameter dalam batas monitoring':'Belum ada parameter berbatas untuk data terakhir'),checked};}
+function renderEquipmentRows(rows){const tbody=document.getElementById('equipmentRows');tbody.replaceChildren();rows.forEach(item=>{const tr=document.createElement('tr');const vals=[item.label,fmt(item.count),dateFmt(item.record?.tanggal),item.evaluation.checked?`${item.evaluation.checked} parameter`:'—'];vals.forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});const statusTd=document.createElement('td'),badge=document.createElement('span');badge.className=`status ${item.evaluation.level}`;badge.textContent=item.evaluation.label;statusTd.appendChild(badge);tr.appendChild(statusTd);const detail=document.createElement('td');detail.className='status-detail';detail.textContent=item.evaluation.detail;tr.appendChild(detail);tbody.appendChild(tr);});}
+export async function refreshOverview(getPeriod){const {from,to}=getPeriod();if(from&&to&&from>to){status('Periode tanggal tidak valid','error');setKpiDefaults();return;}try{status('Menghubungkan Supabase…');await checkConnection();const [counts,energy,gas,water,fresh,limits,latest]=await Promise.all([Promise.all(equipment.map(([table])=>countByDate(table,from,to))),fetchView('v_energi_harian',from,to),fetchView('v_gas_harian',from,to),fetchView('v_air_harian',from,to),fetchFreshness(),fetchMasterLimits(),Promise.all(equipment.map(([table])=>fetchLatestEquipment(table)))]);const totals={energy:sum(energy),gas:sum(gas),water:sum(water)};const equipmentRows=equipment.map(([table,label,module],i)=>{const relevant=limits.filter(x=>x.modul===module);const evaluation=evaluateEquipment(latest[i],relevant);const freshRow=fresh.find(x=>x.modul===table);return {table,label,count:counts[i],record:latest[i]||null,evaluation,freshRow};});const reporting=equipmentRows.filter(x=>x.count>0).length;document.getElementById('kpiEquipment').textContent=`${reporting}/5`;document.getElementById('kpiEquipmentNote').textContent=`${fmt(counts.reduce((a,b)=>a+b,0))} record monitoring dalam periode terpilih`;document.getElementById('kpiEnergy').textContent=`${fmt(totals.energy)} kWh`;document.getElementById('kpiGas').textContent=`${fmt(totals.gas)} m³`;document.getElementById('kpiWater').textContent=`${fmt(totals.water)} m³`;document.getElementById('kpiFreshness').textContent=`${fresh.filter(x=>x.terakhir_input).length}/${fresh.length}`;renderEquipmentRows(equipmentRows);renderSingleChart('energyChart','energyEmpty',energy,'Energy','kWh',colors.energy);renderSingleChart('gasChart','gasEmpty',gas,'Gas','m³',colors.gas);renderSingleChart('waterChart','waterEmpty',water,'Water','m³',colors.water);status('Supabase terhubung','connected');}catch(err){console.error('Overview refresh failed:',err);status('Gagal memuat data Overview','error');setKpiDefaults();['energyEmpty','gasEmpty','waterEmpty'].forEach(id=>showEmpty(id,'Data gagal dimuat. Periksa koneksi atau izin akses Supabase.'));const tbody=document.getElementById('equipmentRows');tbody.innerHTML='<tr><td colspan="6" class="empty">Data gagal dimuat. Periksa akses tabel master_batas dan data equipment.</td></tr>';}}
