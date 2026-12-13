@@ -114,7 +114,7 @@ export async function fetchLatestEquipment(table) {
 
 const MONITORING_TABLES = [
     'kompresor',
-    'n2_generator',
+    'n2',
     'boiler',
     'wtp',
     'lvmdp',
