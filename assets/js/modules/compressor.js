@@ -187,11 +187,48 @@ function unitSummary(unit) {
   return { list, values, run, health };
 }
 
-// Klasifikasi indikator inspeksi
+
 function classifyInspection(field, value) {
   if (value == null || String(value).trim() === '') {
     return 'unknown';
   }
+
+  const v = String(value).trim().toLowerCase();
+
+  // Indikator dengan nilai Green dan Red
+  if (
+    field === 'indikator_suhu_oli' ||
+    field === 'indikator_humidity_temp'
+  ) {
+    if (v === 'green') return 'good';
+    if (v === 'red') return 'bad';
+    return 'unknown';
+  }
+
+  // Indikator Bunyi Abnormal, Kebocoran Oli, dan Alarm
+  const negativeField = [
+    'bunyi_abnormal',
+    'bocor_oli',
+    'alarm'
+  ].includes(field);
+
+  const badWords =
+    /(abnormal|bocor|leak|alarm|fault|error|rusak|high|overheat|panas berlebih|ada|yes|true|aktif|trip)/i;
+
+  const goodWords =
+    /(normal|baik|bagus|aman|ok|okay|tidak ada|tidak|no|false|clear|off|non.?aktif|tidak bocor)/i;
+
+  if (negativeField) {
+    if (goodWords.test(v)) return 'good';
+    if (badWords.test(v)) return 'bad';
+  } else {
+    if (badWords.test(v)) return 'bad';
+    if (goodWords.test(v)) return 'good';
+  }
+
+  return 'unknown';
+}
+
 
   const v = String(value).trim().toLowerCase();
 
