@@ -2,14 +2,15 @@ import { initNavigation } from './core/navigation.js';
 import { initDateFilter } from './core/date-filter.js';
 import { refreshOverview } from './modules/overview.js';
 import { refreshCompressor } from './modules/compressor.js';
-import { refresh_n2_generator } from './modules/n2-generator.js';
-import { refresh_boiler } from './modules/boiler.js';
-import { refresh_wtp } from './modules/wtp.js';
-import { refresh_lvmdp } from './modules/lvmdp.js';
-import { refresh_energy } from './modules/energy.js';
-import { refresh_gas } from './modules/gas.js';
-import { refresh_water } from './modules/water.js';
-import { refresh_cleanliness } from './modules/cleanliness.js';
+
+import { refreshn2_generator as refresh_n2_generator } from './modules/n2-generator.js';
+import { refreshboiler as refresh_boiler } from './modules/boiler.js';
+import { refreshwtp as refresh_wtp } from './modules/wtp.js';
+import { refreshlvmdp as refresh_lvmdp } from './modules/lvmdp.js';
+import { refreshenergy as refresh_energy } from './modules/energy.js';
+import { refreshgas as refresh_gas } from './modules/gas.js';
+import { refreshwater as refresh_water } from './modules/water.js';
+import { refreshcleanliness as refresh_cleanliness } from './modules/cleanliness.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
