@@ -94,8 +94,7 @@ export async function fetchMasterLimits() {
             arah_alarm,
             warn_threshold,
             crit_threshold,
-            range_threshold,
-            catatan
+            range_threshold
         `);
 
     if (error) throw new Error(`Baca master_batas: ${error.message}`);
