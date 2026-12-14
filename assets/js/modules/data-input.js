@@ -94,6 +94,8 @@ export async function refreshDataInput() {
       .di-field input,.di-field select{box-sizing:border-box;width:100%;height:48px;min-height:48px;padding:10px 13px;border:1px solid #d9e1ec;border-radius:11px;background:#fff;color:#172033;font:inherit;transition:border-color .15s,box-shadow .15s}
       .di-field input:focus,.di-field select:focus{outline:none;border-color:#3478d4;box-shadow:0 0 0 3px rgba(52,120,212,.13)}
       .di-field input[readonly]{background:#f1f5f9;color:#475569;cursor:not-allowed}
+      .di-field input::placeholder{color:#a0aaba;font-weight:400;opacity:1}
+      .di-example-note{display:block;margin-top:3px;color:#9aa5b5;font-size:11px;font-weight:400;line-height:1.3}
       .di-unit{font-size:12px;font-weight:500;color:#718096;white-space:nowrap}
       .di-status{padding:10px 13px;background:#f4f7fb;border-radius:10px;color:#53647a;font-size:13px}
       .di-warning{margin:14px 0 18px;padding:14px 17px;border:1px solid #f2d28b;border-left:4px solid #d99a22;background:#fff9e9;border-radius:11px;color:#654b16;font-size:13px;line-height:1.5}
@@ -119,6 +121,17 @@ export async function refreshDataInput() {
   const form = root.querySelector('#di-form');
   const status = root.querySelector('#di-status');
   const save = root.querySelector('#di-save');
+  const periodBar = document.querySelector('.filter-bar');
+  if (periodBar) periodBar.style.display = 'none';
+  if (!window.__diPeriodVisibilityBound) {
+    window.__diPeriodVisibilityBound = true;
+    document.addEventListener('click', event => {
+      const nav = event.target.closest?.('.nav-link[data-page]');
+      if (!nav) return;
+      const bar = document.querySelector('.filter-bar');
+      if (bar) bar.style.display = nav.dataset.page === 'input' ? 'none' : '';
+    });
+  }
   category.addEventListener('change', () => buildForm(category.value));
   let clockTimer = null;
   function updateAutoTime() {
@@ -138,6 +151,33 @@ export async function refreshDataInput() {
     if(error) throw error;
     return [...new Set((data||[]).map(r=>r[field]).filter(v=>v!==null && String(v).trim()!=='' ).map(String))].sort((a,b)=>a.localeCompare(b,'id'));
   }
+  async function updateHistoricalExamples(key, client) {
+    const cfg = TABLES[key];
+    if (!cfg) return;
+    let query = client.from(cfg.table).select('*').order('waktu_submit', {ascending:false}).limit(1);
+    const unitField = form.elements.unit;
+    if (unitField && unitField.value) query = query.eq('unit', unitField.value);
+    const {data,error} = await query;
+    if (error) {
+      fieldsBox.querySelectorAll('input[inputmode="decimal"]').forEach(el => {
+        el.placeholder = 'Belum ada contoh historis';
+      });
+      return;
+    }
+    const latest = data?.[0] || null;
+    fieldsBox.querySelectorAll('input[inputmode="decimal"]').forEach(el => {
+      const value = latest?.[el.name];
+      if (value === null || value === undefined || value === '') {
+        el.placeholder = 'Belum ada data historis';
+        return;
+      }
+      const number = Number(value);
+      el.placeholder = Number.isFinite(number)
+        ? String(number).replace('.', ',')
+        : 'Belum ada data historis';
+    });
+  }
+
   async function buildForm(key) {
     fieldsBox.innerHTML=''; save.disabled=true;
     if(!key) return;
@@ -180,11 +220,14 @@ export async function refreshDataInput() {
         else if(field==='shift') control=`<input name="${field}" type="text" required readonly aria-readonly="true">`;
         else if(options) control=`<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v=>{const value=typeof v==='object'?v.value:v;const label=typeof v==='object'?v.label:(key==='kompresor' && field==='unit'?({'Air Compressor 04 GD.4':'Comp 4','Air Compressor 01 GD.6':'Comp 6','Air Compressor 02 GD.7':'Comp 7.1','Air Compressor 03 GD.7':'Comp 7.2'}[v]||v):v);return `<option value="${esc(value)}">${esc(label)}</option>`;}).join('')}</select>${options.length?'':`<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
         else {
-          control=`<input name="${field}" type="text" inputmode="decimal" autocomplete="off" placeholder="Contoh: 12,5" required>`;
+          control=`<input name="${field}" type="text" inputmode="decimal" autocomplete="off" placeholder="Memuat contoh historis…" required>`;
         }
         return `<label class="di-field"><span class="di-field-label">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}</span>${control}</label>`;
       }).join('');
       updateAutoTime();
+      const unitSelect = form.elements.unit;
+      if (unitSelect) unitSelect.addEventListener('change', () => updateHistoricalExamples(key, client));
+      await updateHistoricalExamples(key, client);
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(updateAutoTime, 30000);
       const noOptions=fields.filter(x=>x.options && !x.options.length && !['shift'].includes(x.field));
