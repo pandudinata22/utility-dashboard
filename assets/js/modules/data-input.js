@@ -3,7 +3,7 @@ import { getClient } from '../services/supabase-client.js';
 const TABLES = {
   kompresor: {
     title: 'Kompresor', table: 'kompresor',
-    fields: ['tanggal','jam','shift','pic','unit','mode','running_hour','tekanan_sistem_bar','flow_nm3_jam','suhu_motor_c','suhu_oli_c']
+    fields: ['tanggal','jam','shift','pic','unit','mode','running_hour','tekanan_sistem_bar','flow_nm3_jam','suhu_motor_c','suhu_oli_c','indikator_suhu_oli','bunyi_abnormal','bocor_oli','alarm','indikator_humidity_temp']
   },
   n2_generator: {
     title: 'N2 Generator', table: 'n2_generator',
@@ -67,6 +67,7 @@ const LABELS = {
   pf_cap125:['PF Cap Bank 125 kVAr','PF'], pf_cap150:['PF Cap Bank 150 kVAr','PF'], pf_cap300:['PF Cap Bank 300 kVAr','PF'],
   evc_gd67_m3:['EVC GD6/7','m³'], tekanan_gd67_bar:['Tekanan Gas GD6/7','bar'], evc_gd4_m3:['EVC GD4','m³'], tekanan_gd4_bar:['Tekanan Gas GD4','bar'],
   meter_sibel1:['Meter Sibel 1','m³'], meter_sibel2:['Meter Sibel 2','m³'], meter_sibel3:['Meter Sibel 3','m³'], meter_sibel4:['Meter Sibel 4','m³'], meter_sibel5:['Meter Sibel 5','m³'], meter_sibel6:['Meter Sibel 6','m³'],
+  indikator_suhu_oli:['Indikator Suhu Oli',''], bunyi_abnormal:['Bunyi Abnormal',''], bocor_oli:['Bocor Oli',''], alarm:['Alarm',''], indikator_humidity_temp:['Indikator Humidity & Temperature',''],
   lokasi:['Lokasi',''], lantai_bersih:['Lantai Bersih',''], tidak_ada_genangan:['Tidak Ada Genangan',''], tidak_ada_sarang_laba:['Tidak Ada Sarang Laba-laba',''], tidak_ada_berantakan:['Tidak Ada Barang Berantakan',''], skor_pct:['Skor Kebersihan','%'], dokumentasi:['Dokumentasi','URL/path']
 };
 
@@ -79,19 +80,32 @@ const DERIVED = {
 const human = key => LABELS[key]?.[0] || key.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 const unit = key => LABELS[key]?.[1] || '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const isNumeric = key => !['tanggal','jam','shift','pic','unit','mode','status','status_wtp','cleaning_strainer','chemical','blowdown','backwash_mmf','regenerasi_softener','cip','uv','lokasi','lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','dokumentasi','t630_level_oli','t630_bocor','t2000_level_oli','t2000_bocor'].includes(key);
+const isNumeric = key => !['tanggal','jam','shift','pic','unit','mode','status','status_wtp','cleaning_strainer','chemical','blowdown','backwash_mmf','regenerasi_softener','cip','uv','lokasi','lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','dokumentasi','indikator_suhu_oli','bunyi_abnormal','bocor_oli','alarm','indikator_humidity_temp','t630_level_oli','t630_bocor','t2000_level_oli','t2000_bocor'].includes(key);
 
 export async function refreshDataInput() {
   const root = document.getElementById('pageView');
   if (!root) return;
   root.innerHTML = `
-    <section class="card panel" style="padding:22px">
+    <style>
+      .di-form-shell{padding:26px!important;border:1px solid #e5eaf2;box-shadow:0 12px 34px rgba(15,23,42,.06);border-radius:18px}
+      .di-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+      .di-field{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:650;color:#344256}
+      .di-field input,.di-field select{width:100%;min-height:44px;padding:10px 13px;border:1px solid #d9e1ec;border-radius:11px;background:#fff;color:#172033;font:inherit;transition:border-color .15s,box-shadow .15s}
+      .di-field input:focus,.di-field select:focus{outline:none;border-color:#3478d4;box-shadow:0 0 0 3px rgba(52,120,212,.13)}
+      .di-field input[readonly]{background:#f1f5f9;color:#475569;cursor:not-allowed}
+      .di-unit{font-weight:500;color:#718096}
+      .di-help{font-size:11px;color:#718096;font-weight:450}
+      .di-status{padding:10px 13px;background:#f4f7fb;border-radius:10px;color:#53647a;font-size:13px}
+      .di-actions .btn-primary{min-height:42px;padding:0 20px;border-radius:10px}
+      @media(max-width:640px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}
+    </style>
+    <section class="card panel di-form-shell">
       <div class="panel-head"><div><h3>Form Input Monitoring Utility</h3><p>Form mengikuti kolom pada tabel database masing-masing kategori equipment.</p></div></div>
-      <div style="display:grid;grid-template-columns:minmax(220px,360px) 1fr;gap:14px;margin:18px 0">
+      <div style="display:grid;grid-template-columns:minmax(220px,360px) 1fr;gap:14px;margin:18px 0;align-items:end">
         <label>Kategori<select id="di-category" required style="width:100%;padding:11px;border:1px solid #d5dbe7;border-radius:8px"><option value="">Pilih kategori</option>${Object.entries(TABLES).map(([k,v])=>`<option value="${k}">${v.title}</option>`).join('')}</select></label>
-        <div id="di-status" role="status" style="align-self:end;color:#64748b">Pilih kategori untuk menampilkan field database.</div>
+        <div id="di-status" class="di-status" role="status">Pilih kategori untuk menampilkan field database.</div>
       </div>
-      <form id="di-form"><div id="di-fields" class="kpi-grid"></div><div style="margin-top:18px;display:flex;gap:10px;align-items:center"><button class="btn-primary" type="submit" id="di-save" disabled>Simpan Data</button><button class="btn-light" type="reset">Reset</button></div></form>
+      <form id="di-form"><div id="di-fields" class="di-form-grid"></div><div class="di-actions" style="margin-top:22px;display:flex;gap:10px;align-items:center"><button class="btn-primary" type="submit" id="di-save" disabled>Simpan Data</button><button class="btn-light" type="reset">Reset</button></div></form>
     </section>`;
   const category = root.querySelector('#di-category');
   const fieldsBox = root.querySelector('#di-fields');
@@ -99,6 +113,19 @@ export async function refreshDataInput() {
   const status = root.querySelector('#di-status');
   const save = root.querySelector('#di-save');
   category.addEventListener('change', () => buildForm(category.value));
+  let clockTimer = null;
+  function updateAutoTime() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    const dateEl = form.elements.tanggal;
+    const timeEl = form.elements.jam;
+    const shiftEl = form.elements.shift;
+    if (!dateEl || !timeEl || !shiftEl) return;
+    dateEl.value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+    timeEl.value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const h = now.getHours();
+    shiftEl.value = h >= 7 && h < 15 ? '1' : h >= 15 && h < 23 ? '2' : '3';
+  }
   async function getOptions(client, table, field) {
     const {data,error}=await client.from(table).select(field).not(field,'is',null).limit(1000);
     if(error) throw error;
@@ -119,6 +146,13 @@ export async function refreshDataInput() {
         let options=null;
         if(field==='shift') options=['1','2','3'];
         else if(field==='pic') options=picOptions;
+        else if(key==='kompresor' && field==='unit') options=[
+          'Air Compressor 04 GD.4',
+          'Air Compressor 01 GD.6',
+          'Air Compressor 02 GD.7',
+          'Air Compressor 03 GD.7'
+        ];
+        else if(key==='kompresor' && field==='mode') options=['IDLE','LOAD','OFF'];
         else if(field==='tanggal' || field==='jam') options=null;
         else if(!isNumeric(field)) options=await getOptions(client,cfg.table,field);
         fields.push({field,options});
@@ -126,12 +160,24 @@ export async function refreshDataInput() {
       fieldsBox.innerHTML=fields.map(({field,options})=>{
         const label=human(field), u=unit(field);
         let control='';
-        if(field==='tanggal') control=`<input name="${field}" type="date" required>`;
-        else if(field==='jam') control=`<input name="${field}" type="time" required>`;
-        else if(options) control=`<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>${options.length?'':`<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
-        else control=`<input name="${field}" type="number" step="any" required>`;
-        return `<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">${esc(label)}${u?` (${esc(u)})`:''}${control}</label>`;
+        if(field==='tanggal') control=`<input name="${field}" type="date" required readonly aria-readonly="true">`;
+        else if(field==='jam') control=`<input name="${field}" type="time" required readonly aria-readonly="true">`;
+        else if(field==='shift') control=`<input name="${field}" type="text" required readonly aria-readonly="true">`;
+        else if(options) control=`<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v=>`<option value="${esc(v)}">${esc(key==='kompresor' && field==='unit' ? ({'Air Compressor 04 GD.4':'Comp 4','Air Compressor 01 GD.6':'Comp 6','Air Compressor 02 GD.7':'Comp 7.1','Air Compressor 03 GD.7':'Comp 7.2'}[v] || v) : v)}</option>`).join('')}</select>${options.length?'':`<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
+        else {
+          let min='', max='';
+          if(key==='kompresor') {
+            if(field==='running_hour') { min=' min="1000" max="30000"'; }
+            if(field==='tekanan_sistem_bar') { min=' min="0"'; }
+            if(field==='suhu_motor_c' || field==='suhu_oli_c') { min=' min="20" max="100"'; }
+          }
+          control=`<input name="${field}" type="number" step="any" required${min}>`;
+        }
+        return `<label class="di-field">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}${control}</label>`;
       }).join('');
+      updateAutoTime();
+      if (clockTimer) clearInterval(clockTimer);
+      clockTimer = setInterval(updateAutoTime, 30000);
       const noOptions=fields.filter(x=>x.options && !x.options.length && !['shift'].includes(x.field));
       save.disabled=noOptions.length>0;
       status.textContent=noOptions.length?`Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x=>x.field).join(', ')}.`:`${cfg.title}: ${fields.length} field wajib diisi. Dropdown menggunakan data aktual tabel.`;
@@ -152,6 +198,12 @@ export async function refreshDataInput() {
         if(!el || !String(el.value).trim()) throw new Error(`Field ${human(field)} wajib diisi.`);
         payload[field]=isNumeric(field)?Number(el.value):el.value;
         if(isNumeric(field) && !Number.isFinite(payload[field])) throw new Error(`Nilai ${human(field)} tidak valid.`);
+        if(key==='kompresor') {
+          const n=payload[field];
+          if(field==='running_hour' && (n<1000 || n>30000)) throw new Error('Running Hour harus antara 1.000 sampai 30.000 jam.');
+          if(field==='tekanan_sistem_bar' && n<0) throw new Error('Tekanan Sistem tidak boleh minus.');
+          if((field==='suhu_motor_c' || field==='suhu_oli_c') && (n<20 || n>100)) throw new Error(`${human(field)} harus antara 20 sampai 100 °C.`);
+        }
       }
       const derived=DERIVED[key];
       if(derived) {
@@ -174,6 +226,7 @@ export async function refreshDataInput() {
       if(error) throw error;
       status.textContent='Data berhasil disimpan.';
       form.reset();
+      updateAutoTime();
     } catch(err) {
       status.textContent=`Gagal menyimpan: ${err.message}`;
     } finally { save.disabled=false; }
