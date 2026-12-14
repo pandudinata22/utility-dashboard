@@ -7,7 +7,9 @@ const CFG = {
   desc: 'Monitoring beban feeder, tegangan, arus, power factor, dan kondisi transformer.',
   panels: [
     {
-      id: 'l147', title: 'LVMDP 147',
+      id: 'l147',
+      title: 'LVMDP 147',
+      type: 'lvmdp',
       params: [
         ['l147_kva', 'Load', 'kVA'],
         ['l147_kw', 'Active Power', 'kW'],
@@ -21,7 +23,9 @@ const CFG = {
       ]
     },
     {
-      id: 'l197', title: 'LVMDP 197',
+      id: 'l197',
+      title: 'LVMDP 197',
+      type: 'lvmdp',
       params: [
         ['l197_kva', 'Load', 'kVA'],
         ['l197_kw', 'Active Power', 'kW'],
@@ -35,7 +39,9 @@ const CFG = {
       ]
     },
     {
-      id: 'l555', title: 'LVMDP 555',
+      id: 'l555',
+      title: 'LVMDP 555',
+      type: 'lvmdp',
       params: [
         ['l555_kva', 'Load', 'kVA'],
         ['l555_kw', 'Active Power', 'kW'],
@@ -49,7 +55,9 @@ const CFG = {
       ]
     },
     {
-      id: 't630', title: 'TRANSFORMER 630',
+      id: 't630',
+      title: 'TRANSFORMER 630',
+      type: 'transformer',
       params: [
         ['t630_suhu_busbar_c', 'Busbar Temperature', '°C'],
         ['t630_suhu_oli_c', 'Oil Temperature', '°C']
@@ -60,7 +68,9 @@ const CFG = {
       ]
     },
     {
-      id: 't2000', title: 'TRANSFORMER 2000',
+      id: 't2000',
+      title: 'TRANSFORMER 2000',
+      type: 'transformer',
       params: [
         ['t2000_suhu_busbar_c', 'Busbar Temperature', '°C'],
         ['t2000_suhu_oli_c', 'Oil Temperature', '°C']
@@ -73,36 +83,74 @@ const CFG = {
   ]
 };
 
-const ALL_PARAMS = CFG.panels.flatMap(x => x.params);
-const ALL_TEXTS = CFG.panels.flatMap(x => x.texts);
+// Parameter dropdown LVMDP: masing-masing hanya satu pilihan.
+const LVMDP_PARAMETERS = [
+  { id: 'kva', label: 'Load', unit: 'kVA', suffix: 'kva' },
+  { id: 'kw', label: 'Active Power', unit: 'kW', suffix: 'kw' },
+  { id: 'v', label: 'Voltage', unit: 'V', suffix: 'v' },
+  { id: 'a', label: 'Current', unit: 'A', suffix: 'a' },
+  { id: 'pf', label: 'Power Factor', unit: 'PF', suffix: 'pf' }
+];
 
-let rows = [], limits = [], period = {}, trendChart = null;
-let trendField = ALL_PARAMS[0]?.[0] || '';
-let trendGroup = 'ALL';
+// Parameter dropdown Transformer.
+const TRAFO_PARAMETERS = [
+  {
+    id: 'busbar',
+    label: 'Busbar Temperature',
+    unit: '°C',
+    suffix: 'suhu_busbar_c'
+  },
+  {
+    id: 'oil',
+    label: 'Oil Temperature',
+    unit: '°C',
+    suffix: 'suhu_oli_c'
+  }
+];
 
-const fmt = v => Number(v).toLocaleString('id-ID', {
-  maximumFractionDigits: 2
-});
+const COLORS = [
+  '#2563eb',
+  '#16a34a',
+  '#f59e0b',
+  '#7c3aed',
+  '#0891b2'
+];
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;'
-}[c]));
+let rows = [];
+let limits = [];
+let period = {};
+let trendChart = null;
 
-const dateOf = r => {
+let trendCategory = 'ALL';
+let trendParameter = 'v';
+
+const fmt = v =>
+  Number(v).toLocaleString('id-ID', {
+    maximumFractionDigits: 2
+  });
+
+const esc = s =>
+  String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+
+function dateOf(r) {
   const raw = r?.waktu_submit ||
-    (r?.tanggal && r?.jam ? `${r.tanggal}T${r.jam}` : null);
+    (r?.tanggal && r?.jam
+      ? `${r.tanggal}T${r.jam}`
+      : null);
 
   if (!raw) return null;
 
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? null : d;
-};
+}
 
-const formatDate = r => {
+function formatDate(r) {
   const d = dateOf(r);
 
   return d
@@ -114,7 +162,11 @@ const formatDate = r => {
         minute: '2-digit'
       })
     : 'Waktu —';
-};
+}
+
+// ==============================
+// MASTER BATAS / STATUS
+// ==============================
 
 function rule(field) {
   return limits.find(x =>
@@ -139,25 +191,29 @@ function status(field, value) {
   if (!Number.isFinite(n)) return 'unknown';
 
   if (direction === 'HIGH') {
-    if (r.crit_threshold != null && n > Number(r.crit_threshold)) {
-      return 'critical';
-    }
+    if (
+      r.crit_threshold != null &&
+      n > Number(r.crit_threshold)
+    ) return 'critical';
 
-    if (r.warn_threshold != null && n > Number(r.warn_threshold)) {
-      return 'warning';
-    }
+    if (
+      r.warn_threshold != null &&
+      n > Number(r.warn_threshold)
+    ) return 'warning';
 
     return 'normal';
   }
 
   if (direction === 'LOW') {
-    if (r.crit_threshold != null && n < Number(r.crit_threshold)) {
-      return 'critical';
-    }
+    if (
+      r.crit_threshold != null &&
+      n < Number(r.crit_threshold)
+    ) return 'critical';
 
-    if (r.warn_threshold != null && n < Number(r.warn_threshold)) {
-      return 'warning';
-    }
+    if (
+      r.warn_threshold != null &&
+      n < Number(r.warn_threshold)
+    ) return 'warning';
 
     return 'normal';
   }
@@ -198,7 +254,18 @@ const statusText = s => ({
   unknown: 'Batas belum diatur'
 }[s]);
 
-// Mengambil satu record update untuk setiap equipment.
+// ==============================
+// LATEST DATA
+// ==============================
+
+function latestValue(field) {
+  return rows.find(r =>
+    r[field] !== null &&
+    r[field] !== undefined &&
+    r[field] !== ''
+  ) || null;
+}
+
 function latestRecordFor(group) {
   const fields = [
     ...group.params.map(x => x[0]),
@@ -214,16 +281,7 @@ function latestRecordFor(group) {
   ) || null;
 }
 
-// Mengambil nilai terakhir yang tidak NULL per parameter.
-function latestValue(field) {
-  return rows.find(r =>
-    r[field] !== null &&
-    r[field] !== undefined &&
-    r[field] !== ''
-  ) || null;
-}
-
-// Satu informasi waktu, shift, dan PIC di header kartu.
+// Satu informasi update untuk masing-masing kartu.
 function updateMeta(group) {
   const r = latestRecordFor(group);
 
@@ -238,6 +296,10 @@ function updateMeta(group) {
     </div>
   `;
 }
+
+// ==============================
+// RENDER DASHBOARD
+// ==============================
 
 function render() {
   const pv = document.getElementById('pageView');
@@ -307,7 +369,7 @@ function render() {
       overflow-wrap: anywhere;
     }
 
-    .um-metric .um-unit {
+    .um-unit {
       font-size: 10px;
       font-weight: 500;
       color: var(--muted,#64748b);
@@ -360,6 +422,10 @@ function render() {
       margin-bottom: 3px;
     }
 
+    .um-section {
+      margin-top: 14px;
+    }
+
     .um-toolbar {
       display: flex;
       gap: 12px;
@@ -393,10 +459,6 @@ function render() {
       height: 100% !important;
     }
 
-    .um-section {
-      margin-top: 14px;
-    }
-
     @media(max-width:760px) {
       .um-panels {
         grid-template-columns: 1fr;
@@ -411,10 +473,6 @@ function render() {
       .um-update {
         text-align: left;
         white-space: normal;
-      }
-
-      .um-metrics {
-        grid-template-columns: repeat(2,minmax(0,1fr));
       }
 
       .um-chart {
@@ -439,17 +497,21 @@ function render() {
     <div class="um-toolbar">
       <label>
         Category
-        <select id="umGroup">
+        <select id="umCategory">
           <option value="ALL">Semua Equipment</option>
-          ${CFG.panels.map(g =>
-            `<option value="${g.id}">${g.title}</option>`
-          ).join('')}
+          <option value="LVMDP">LVMDP</option>
+          <option value="TRANSFORMER">Transformer</option>
+          <option value="l147">LVMDP 147</option>
+          <option value="l197">LVMDP 197</option>
+          <option value="l555">LVMDP 555</option>
+          <option value="t630">Transformer 630</option>
+          <option value="t2000">Transformer 2000</option>
         </select>
       </label>
 
       <label>
         Parameter
-        <select id="umField"></select>
+        <select id="umParameter"></select>
       </label>
     </div>
 
@@ -460,53 +522,220 @@ function render() {
       </div>
     </div>
   </section>
-
-  <section class="um-panel um-section">
-    <h3>Operational Condition</h3>
-    <p style="font-size:11px;color:var(--muted);margin:5px 0 12px">
-      Kondisi terakhir berdasarkan pencatatan balance, level oli, dan kebocoran.
-    </p>
-    <div class="um-condition" id="umConditions"></div>
-  </section>
   `;
 
-  const groupSelect = document.getElementById('umGroup');
+  const categoryEl = document.getElementById('umCategory');
+  const parameterEl = document.getElementById('umParameter');
 
-  groupSelect.value = trendGroup;
+  categoryEl.value = trendCategory;
 
-  groupSelect.onchange = e => {
-    trendGroup = e.target.value;
-    populateTrendFields();
+  categoryEl.onchange = e => {
+    trendCategory = e.target.value;
+    populateTrendParameters();
     drawTrend();
   };
 
-  populateTrendFields();
+  populateTrendParameters();
 
-  document.getElementById('umField').onchange = e => {
-    trendField = e.target.value;
+  parameterEl.onchange = e => {
+    trendParameter = e.target.value;
     drawTrend();
   };
 
   drawPanels();
   drawTrend();
-  drawConditions();
 }
 
-function populateTrendFields() {
-  const group = CFG.panels.find(g => g.id === trendGroup);
-  const fields = group ? group.params : ALL_PARAMS;
-  const select = document.getElementById('umField');
+// ==============================
+// FILTER CATEGORY & PARAMETER
+// ==============================
 
-  select.innerHTML = fields.map(([f, n]) =>
-    `<option value="${f}">${esc(n)}</option>`
+function populateTrendParameters() {
+  const select = document.getElementById('umParameter');
+
+  const isTrafo =
+    trendCategory === 'TRANSFORMER' ||
+    trendCategory === 't630' ||
+    trendCategory === 't2000';
+
+  const params = isTrafo
+    ? TRAFO_PARAMETERS
+    : LVMDP_PARAMETERS;
+
+  // Parameter hanya satu pilihan per jenis.
+  select.innerHTML = params.map(p =>
+    `<option value="${p.id}">${esc(p.label)}</option>`
   ).join('');
 
-  if (!fields.some(x => x[0] === trendField)) {
-    trendField = fields[0]?.[0] || ALL_PARAMS[0][0];
+  if (!params.some(p => p.id === trendParameter)) {
+    trendParameter = params[0].id;
   }
 
-  select.value = trendField;
+  select.value = trendParameter;
 }
+
+// Tentukan equipment berdasarkan kategori.
+function getTrendEquipment() {
+  if (
+    trendCategory === 'ALL' ||
+    trendCategory === 'LVMDP'
+  ) {
+    return CFG.panels.filter(x => x.type === 'lvmdp');
+  }
+
+  if (trendCategory === 'TRANSFORMER') {
+    return CFG.panels.filter(x => x.type === 'transformer');
+  }
+
+  return CFG.panels.filter(x => x.id === trendCategory);
+}
+
+// Tentukan kolom database berdasarkan equipment dan parameter.
+function getTrendField(group) {
+  const isTrafo = group.type === 'transformer';
+
+  const parameter = isTrafo
+    ? TRAFO_PARAMETERS.find(x => x.id === trendParameter)
+    : LVMDP_PARAMETERS.find(x => x.id === trendParameter);
+
+  if (!parameter) return null;
+
+  return `${group.id}_${parameter.suffix}`;
+}
+
+// ==============================
+// PARAMETER TREND
+// ==============================
+
+function drawTrend() {
+  if (trendChart) {
+    trendChart.destroy();
+    trendChart = null;
+  }
+
+  const equipment = getTrendEquipment();
+
+  const labels = rows
+    .filter(r => dateOf(r))
+    .slice()
+    .sort((a, b) => dateOf(a) - dateOf(b));
+
+  const datasets = equipment.map((group, index) => {
+    const field = getTrendField(group);
+
+    if (!field) return null;
+
+    const values = labels.map(r => {
+      const value = r[field];
+
+      return value === null ||
+        value === undefined ||
+        value === ''
+          ? null
+          : Number(value);
+    });
+
+    return {
+      label: group.title,
+      data: values,
+      borderColor: COLORS[index % COLORS.length],
+      backgroundColor: COLORS[index % COLORS.length],
+      borderWidth: 2,
+      pointRadius: labels.length > 80 ? 0 : 2,
+      pointHoverRadius: 4,
+      tension: 0.2,
+      fill: false,
+      spanGaps: true
+    };
+  }).filter(Boolean);
+
+  const hasData = datasets.some(ds =>
+    ds.data.some(v => v !== null && Number.isFinite(v))
+  );
+
+  const empty = document.getElementById('umTrendEmpty');
+
+  if (!hasData || !window.Chart) {
+    empty.style.display = 'grid';
+    return;
+  }
+
+  empty.style.display = 'none';
+
+  const isTrafo =
+    trendCategory === 'TRANSFORMER' ||
+    trendCategory === 't630' ||
+    trendCategory === 't2000';
+
+  const parameter = isTrafo
+    ? TRAFO_PARAMETERS.find(x => x.id === trendParameter)
+    : LVMDP_PARAMETERS.find(x => x.id === trendParameter);
+
+  trendChart = new Chart(
+    document.getElementById('umTrend'),
+    {
+      type: 'line',
+
+      data: {
+        labels: labels.map(r => {
+          const d = dateOf(r);
+
+          return d.toLocaleString('id-ID', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+        }),
+
+        datasets
+      },
+
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+
+        interaction: {
+          mode: 'index',
+          intersect: false
+        },
+
+        plugins: {
+          legend: {
+            display: true,
+            position: 'bottom'
+          }
+        },
+
+        scales: {
+          x: {
+            ticks: {
+              maxTicksLimit: 10,
+              maxRotation: 0,
+              autoSkip: true
+            },
+            title: {
+              display: true,
+              text: 'Waktu'
+            }
+          },
+
+          y: {
+            beginAtZero: false,
+            title: {
+              display: true,
+              text: parameter?.unit || ''
+            }
+          }
+        }
+      }
+    }
+  );
+}
+
+// ==============================
+// KARTU LVMDP & TRANSFORMER
+// ==============================
 
 function drawPanels() {
   const el = document.getElementById('umPanels');
@@ -553,190 +782,27 @@ function drawPanels() {
         }).join('')}
       </div>
 
-      ${group.texts.length ? `
-        <div class="um-texts">
-          ${group.texts.map(([field, label]) => {
-            const rec = latestValue(field);
-            const value = rec?.[field];
+      <div class="um-texts">
+        ${group.texts.map(([field, label]) => {
+          const rec = latestValue(field);
+          const value = rec?.[field];
 
-            return `
-              <div class="um-text">
-                <span>${esc(label)}</span>
-                <b>${esc(value ?? '—')}</b>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      ` : ''}
+          return `
+            <div class="um-text">
+              <span>${esc(label)}</span>
+              <b>${esc(value ?? '—')}</b>
+            </div>
+          `;
+        }).join('')}
+      </div>
 
     </article>
   `).join('');
 }
 
-function drawTrend() {
-  if (trendChart) {
-    trendChart.destroy();
-    trendChart = null;
-  }
-
-  const list = rows
-    .filter(r =>
-      r[trendField] !== null &&
-      r[trendField] !== undefined &&
-      r[trendField] !== ''
-    )
-    .slice()
-    .sort((a, b) =>
-      (dateOf(a)?.getTime() || 0) -
-      (dateOf(b)?.getTime() || 0)
-    );
-
-  const empty = document.getElementById('umTrendEmpty');
-
-  if (!list.length || !window.Chart) {
-    empty.style.display = 'grid';
-    return;
-  }
-
-  empty.style.display = 'none';
-
-  trendChart = new Chart(
-    document.getElementById('umTrend'),
-    {
-      type: 'line',
-
-      data: {
-        labels: list.map(r => {
-          const d = dateOf(r);
-
-          return d
-            ? d.toLocaleString('id-ID', {
-                day: '2-digit',
-                month: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit'
-              })
-            : `${r.tanggal || ''} ${String(r.jam || '').slice(0,5)}`;
-        }),
-
-        datasets: [{
-          label: ALL_PARAMS.find(x =>
-            x[0] === trendField
-          )?.[1] || trendField,
-
-          data: list.map(r => Number(r[trendField])),
-
-          borderColor: '#2563eb',
-          backgroundColor: 'rgba(37,99,235,.12)',
-          fill: false,
-          tension: .25,
-          spanGaps: true,
-          pointRadius: list.length > 80 ? 0 : 2
-        }]
-      },
-
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-
-        interaction: {
-          mode: 'index',
-          intersect: false
-        },
-
-        plugins: {
-          legend: {
-            position: 'bottom'
-          }
-        },
-
-        scales: {
-          x: {
-            ticks: {
-              maxTicksLimit: 8,
-              maxRotation: 0
-            }
-          },
-
-          y: {
-            beginAtZero: false
-          }
-        }
-      }
-    }
-  );
-}
-
-function conditionState(field, value) {
-  const v = String(value ?? '').trim().toLowerCase();
-
-  if (!v) return ['Belum ada data', ''];
-
-  if (field.endsWith('_bocor')) {
-    if (/tidak ada|tidak bocor|normal|aman|baik|no leak/.test(v)) {
-      return ['Normal', 'normal'];
-    }
-
-    if (/ada|bocor|leak/.test(v)) {
-      return ['Perlu perhatian', 'warning'];
-    }
-  }
-
-  if (
-    field.endsWith('_balance_v') ||
-    field.endsWith('_balance_a')
-  ) {
-    if (/ya|seimbang|balance|normal|baik/.test(v)) {
-      return ['Tercatat: ' + value, ''];
-    }
-
-    if (/tidak|unbalance|tidak seimbang/.test(v)) {
-      return ['Perlu verifikasi: ' + value, 'warning'];
-    }
-  }
-
-  if (field.endsWith('_level_oli')) {
-    return ['Tercatat: ' + value, ''];
-  }
-
-  return ['Tercatat: ' + value, ''];
-}
-
-function drawConditions() {
-  const el = document.getElementById('umConditions');
-
-  el.innerHTML = `
-    <div class="um-textgrid">
-      ${ALL_TEXTS.map(([field, label]) => {
-        const rec = latestValue(field);
-        const value = rec?.[field];
-        const [state, cls] = conditionState(field, value);
-
-        return `
-          <div class="um-text">
-            <b>${esc(label)}</b>
-
-            <div style="margin-top:5px">
-              ${esc(state)}
-            </div>
-
-            <span class="um-pill ${cls}">
-              ${
-                value == null
-                  ? 'Belum ada data'
-                  : cls === 'normal'
-                    ? 'Normal'
-                    : cls === 'warning'
-                      ? 'Perlu perhatian'
-                      : 'Tercatat'
-              }
-            </span>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
-}
+// ==============================
+// REFRESH DATA
+// ==============================
 
 export async function refresh_lvmdp(getPeriod) {
   try {
