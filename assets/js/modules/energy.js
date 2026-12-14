@@ -7,6 +7,10 @@ const CFG = {
   desc: 'Monitoring pemakaian energi listrik dan power factor.'
 };
 
+// ==============================
+// KONFIGURASI METER LISTRIK
+// ==============================
+
 const METERS = [
   {
     id: '147',
@@ -28,13 +32,33 @@ const METERS = [
   }
 ];
 
+// ==============================
+// KONFIGURASI POWER FACTOR
+// ==============================
+
 const PF_METERS = [
-  { id: '125', title: 'PF Cap Bank 125', field: 'pf_cap125' },
-  { id: '150', title: 'PF Cap Bank 150', field: 'pf_cap150' },
-  { id: '300', title: 'PF Cap Bank 300', field: 'pf_cap300' }
+  {
+    id: '125',
+    title: 'PF Cap Bank 125',
+    field: 'pf_cap125'
+  },
+  {
+    id: '150',
+    title: 'PF Cap Bank 150',
+    field: 'pf_cap150'
+  },
+  {
+    id: '300',
+    title: 'PF Cap Bank 300',
+    field: 'pf_cap300'
+  }
 ];
 
-const COLORS = ['#2563eb', '#16a34a', '#f59e0b'];
+const COLORS = [
+  '#2563eb',
+  '#16a34a',
+  '#f59e0b'
+];
 
 let rows = [];
 let limits = [];
@@ -47,9 +71,12 @@ let energyCategory = 'ALL';
 let energyParameter = 'total';
 let pfCategory = 'ALL';
 
+// ==============================
+// HELPER
+// ==============================
+
 const fmt = v =>
   Number(v).toLocaleString('id-ID', {
-    minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
 
@@ -71,6 +98,7 @@ function dateOf(r) {
   if (!raw) return null;
 
   const d = new Date(raw);
+
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -88,6 +116,10 @@ function dateText(r) {
     : '—';
 }
 
+// ==============================
+// MASTER BATAS / THRESHOLD PF
+// ==============================
+
 function rule(field) {
   return limits.find(x =>
     x.modul === CFG.table &&
@@ -95,19 +127,16 @@ function rule(field) {
   );
 }
 
-// ==============================
-// STATUS POWER FACTOR
-// ==============================
-
 function status(field, value) {
   const r = rule(field);
 
   if (
     value === null ||
     value === undefined ||
-    value === '' ||
-    !r
+    value === ''
   ) return 'unknown';
+
+  if (!r) return 'unknown';
 
   const n = Number(value);
   const direction = String(r.arah_alarm || '').toUpperCase();
@@ -181,46 +210,54 @@ function statusText(s) {
 }
 
 // ==============================
-// DATA PEMAKAIAN LISTRIK
+// PERHITUNGAN PEMAKAIAN KWH
 // ==============================
 
-// Nilai pemakaian per record.
-// Total = WBP + LWBP.
+// Total per record = WBP + LWBP.
 function getConsumption(record, meter, parameter) {
-  const wbp = Number(record[meter.wbp]);
-  const lwbp = Number(record[meter.lwbp]);
+  const rawWBP = record[meter.wbp];
+  const rawLWBP = record[meter.lwbp];
 
   const hasWBP =
-    record[meter.wbp] !== null &&
-    record[meter.wbp] !== undefined &&
-    record[meter.wbp] !== '';
+    rawWBP !== null &&
+    rawWBP !== undefined &&
+    rawWBP !== '';
 
   const hasLWBP =
-    record[meter.lwbp] !== null &&
-    record[meter.lwbp] !== undefined &&
-    record[meter.lwbp] !== '';
+    rawLWBP !== null &&
+    rawLWBP !== undefined &&
+    rawLWBP !== '';
+
+  const wbp = hasWBP ? Number(rawWBP) : null;
+  const lwbp = hasLWBP ? Number(rawLWBP) : null;
 
   if (parameter === 'wbp') {
-    return hasWBP && Number.isFinite(wbp) ? wbp : null;
+    return wbp !== null && Number.isFinite(wbp)
+      ? wbp
+      : null;
   }
 
   if (parameter === 'lwbp') {
-    return hasLWBP && Number.isFinite(lwbp) ? lwbp : null;
+    return lwbp !== null && Number.isFinite(lwbp)
+      ? lwbp
+      : null;
   }
 
-  if (!hasWBP && !hasLWBP) return null;
+  if (wbp === null && lwbp === null) {
+    return null;
+  }
 
-  return (hasWBP && Number.isFinite(wbp) ? wbp : 0) +
-    (hasLWBP && Number.isFinite(lwbp) ? lwbp : 0);
+  return (wbp !== null && Number.isFinite(wbp) ? wbp : 0) +
+    (lwbp !== null && Number.isFinite(lwbp) ? lwbp : 0);
 }
 
-// Akumulasi pemakaian seluruh record sesuai periode filter.
+// Akumulasi pemakaian meter sesuai periode filter.
 function totalConsumption(meter) {
   let total = 0;
   let found = false;
 
-  rows.forEach(r => {
-    const value = getConsumption(r, meter, 'total');
+  rows.forEach(record => {
+    const value = getConsumption(record, meter, 'total');
 
     if (value !== null && Number.isFinite(value)) {
       total += value;
@@ -231,18 +268,34 @@ function totalConsumption(meter) {
   return found ? total : null;
 }
 
+// Total gabungan ketiga meter.
+function grandTotalConsumption() {
+  const values = METERS.map(meter =>
+    totalConsumption(meter)
+  );
+
+  const available = values.filter(value =>
+    value !== null && Number.isFinite(value)
+  );
+
+  if (!available.length) return null;
+
+  return available.reduce((sum, value) => sum + value, 0);
+}
+
 // ==============================
 // DATA TERAKHIR POWER FACTOR
 // ==============================
 
 function latestPF(field) {
-  return rows.find(r =>
-    r[field] !== null &&
-    r[field] !== undefined &&
-    r[field] !== ''
+  return rows.find(record =>
+    record[field] !== null &&
+    record[field] !== undefined &&
+    record[field] !== ''
   ) || null;
 }
 
+// Informasi update terakhir PF.
 function updateMeta(record) {
   if (!record) {
     return `
@@ -255,7 +308,10 @@ function updateMeta(record) {
   return `
     <div class="en-update">
       <div>${esc(dateText(record))}</div>
-      <div>Shift ${esc(record.shift ?? '—')} · PIC ${esc(record.pic || '—')}</div>
+      <div>
+        Shift ${esc(record.shift ?? '—')}
+        · PIC ${esc(record.pic || '—')}
+      </div>
     </div>
   `;
 }
@@ -269,6 +325,7 @@ function render() {
 
   pv.innerHTML = `
   <style>
+
     .en-section {
       background: var(--card,#fff);
       border: 1px solid var(--border,#e2e8f0);
@@ -279,7 +336,7 @@ function render() {
 
     .en-grid {
       display: grid;
-      grid-template-columns: repeat(3,minmax(0,1fr));
+      grid-template-columns: repeat(4,minmax(0,1fr));
       gap: 12px;
       margin: 14px 0;
     }
@@ -404,6 +461,7 @@ function render() {
         height: 250px;
       }
     }
+
   </style>
 
   <div class="section-head">
@@ -414,23 +472,26 @@ function render() {
     <span class="tag">LIVE MONITORING</span>
   </div>
 
-  <!-- 3 KARTU TOTAL KWH -->
+  <!-- ENERGY CONSUMPTION -->
   <section>
     <h3>Energy Consumption</h3>
+
     <p style="font-size:11px;color:var(--muted)">
       Total pemakaian listrik berdasarkan periode yang dipilih.
-      Total kWh = WBP + LWBP.
     </p>
+
     <div class="en-grid" id="enConsumptionCards"></div>
   </section>
 
-  <!-- TREND PEMAKAIAN -->
+  <!-- ENERGY TREND -->
   <section class="en-section">
+
     <div class="en-heading">
       <h3>Energy Consumption Trend</h3>
     </div>
 
     <div class="en-toolbar">
+
       <label>
         Category
         <select id="enCategory">
@@ -449,32 +510,41 @@ function render() {
           <option value="lwbp">LWBP</option>
         </select>
       </label>
+
     </div>
 
     <div class="en-chart">
       <canvas id="enTrend"></canvas>
+
       <div class="chart-empty" id="enTrendEmpty">
         Belum ada data historis.
       </div>
     </div>
+
   </section>
 
-  <!-- 3 KARTU POWER FACTOR -->
+  <!-- POWER FACTOR CARDS -->
   <section style="margin-top:18px">
+
     <h3>Power Factor Monitoring</h3>
+
     <p style="font-size:11px;color:var(--muted)">
       Menampilkan nilai PF terakhir yang tersedia.
     </p>
+
     <div class="en-grid" id="enPFCards"></div>
+
   </section>
 
-  <!-- PF TREND -->
+  <!-- POWER FACTOR TREND -->
   <section class="en-section">
+
     <div class="en-heading">
       <h3>Power Factor Trend</h3>
     </div>
 
     <div class="en-toolbar">
+
       <label>
         Category
         <select id="enPFCategory">
@@ -484,21 +554,26 @@ function render() {
           <option value="300">300</option>
         </select>
       </label>
+
     </div>
 
     <div class="en-chart">
       <canvas id="enPFTrend"></canvas>
+
       <div class="chart-empty" id="enPFEmpty">
         Belum ada data PF historis.
       </div>
     </div>
+
   </section>
   `;
 
+  // Set filter sesuai pilihan terakhir.
   document.getElementById('enCategory').value = energyCategory;
   document.getElementById('enParameter').value = energyParameter;
   document.getElementById('enPFCategory').value = pfCategory;
 
+  // Event filter Energy.
   document.getElementById('enCategory').onchange = e => {
     energyCategory = e.target.value;
     drawEnergyTrend();
@@ -509,6 +584,7 @@ function render() {
     drawEnergyTrend();
   };
 
+  // Event filter PF.
   document.getElementById('enPFCategory').onchange = e => {
     pfCategory = e.target.value;
     drawPFTrend();
@@ -521,26 +597,56 @@ function render() {
 }
 
 // ==============================
-// KARTU TOTAL KWH
+// KARTU ENERGY CONSUMPTION
 // ==============================
 
 function drawConsumptionCards() {
   const el = document.getElementById('enConsumptionCards');
 
-  el.innerHTML = METERS.map(meter => {
-    const value = totalConsumption(meter);
+  // Hitung masing-masing meter.
+  const meterTotals = METERS.map(meter => ({
+    meter,
+    value: totalConsumption(meter)
+  }));
 
-    return `
+  // Hitung total gabungan ketiga meter.
+  const grandTotal = grandTotalConsumption();
+
+  el.innerHTML = `
+
+    <!-- KARTU PERTAMA: TOTAL KWH -->
+    <article class="en-card">
+
+      <small>Total Pemakaian Listrik</small>
+
+      <strong>
+        ${grandTotal === null ? '—' : fmt(grandTotal)}
+        <span class="en-unit">kWh</span>
+      </strong>
+
+      <div style="margin-top:8px;font-size:10px;color:var(--muted)">
+        Total 147 + 197 + 555
+      </div>
+
+    </article>
+
+    <!-- KARTU MASING-MASING METER -->
+    ${meterTotals.map(({ meter, value }) => `
+
       <article class="en-card">
+
         <small>Total Pemakaian ${meter.title}</small>
 
         <strong>
           ${value === null ? '—' : fmt(value)}
           <span class="en-unit">kWh</span>
         </strong>
+
       </article>
-    `;
-  }).join('');
+
+    `).join('')}
+
+  `;
 }
 
 // ==============================
@@ -551,12 +657,16 @@ function drawPFCards() {
   const el = document.getElementById('enPFCards');
 
   el.innerHTML = PF_METERS.map(meter => {
+
     const record = latestPF(meter.field);
     const value = record?.[meter.field];
+
     const s = status(meter.field, value);
 
     return `
+
       <article class="en-card">
+
         <small>${meter.title}</small>
 
         <strong>
@@ -571,51 +681,67 @@ function drawPFCards() {
         </div>
 
         ${updateMeta(record)}
+
       </article>
+
     `;
+
   }).join('');
 }
 
 // ==============================
-// ENERGY TREND
+// ENERGY CONSUMPTION TREND
 // ==============================
 
 function drawEnergyTrend() {
+
   if (energyChart) {
     energyChart.destroy();
     energyChart = null;
   }
 
+  // Tentukan meter sesuai kategori.
   const selectedMeters = energyCategory === 'ALL'
     ? METERS
-    : METERS.filter(m => m.id === energyCategory);
+    : METERS.filter(meter => meter.id === energyCategory);
 
+  // Urutkan berdasarkan waktu.
   const sortedRows = rows
-    .filter(r => dateOf(r))
+    .filter(record => dateOf(record))
     .slice()
     .sort((a, b) => dateOf(a) - dateOf(b));
 
+  // Dataset setiap meter.
   const datasets = selectedMeters.map((meter, index) => {
-    const values = sortedRows.map(r =>
-      getConsumption(r, meter, energyParameter)
+
+    const values = sortedRows.map(record =>
+      getConsumption(record, meter, energyParameter)
     );
 
     return {
       label: `Meter ${meter.id}`,
+
       data: values,
+
       borderColor: COLORS[index],
       backgroundColor: COLORS[index],
+
       borderWidth: 2,
+
       pointRadius: sortedRows.length > 80 ? 0 : 2,
       pointHoverRadius: 4,
+
       tension: 0.25,
       fill: false,
       spanGaps: true
     };
+
   });
 
   const hasData = datasets.some(ds =>
-    ds.data.some(v => v !== null)
+    ds.data.some(value =>
+      value !== null && Number.isFinite(value)
+    )
   );
 
   const empty = document.getElementById('enTrendEmpty');
@@ -639,8 +765,9 @@ function drawEnergyTrend() {
       type: 'line',
 
       data: {
-        labels: sortedRows.map(r => {
-          const d = dateOf(r);
+        labels: sortedRows.map(record => {
+
+          const d = dateOf(record);
 
           return d.toLocaleString('id-ID', {
             day: '2-digit',
@@ -648,12 +775,14 @@ function drawEnergyTrend() {
             hour: '2-digit',
             minute: '2-digit'
           });
+
         }),
 
         datasets
       },
 
       options: {
+
         responsive: true,
         maintainAspectRatio: false,
 
@@ -663,6 +792,7 @@ function drawEnergyTrend() {
         },
 
         plugins: {
+
           legend: {
             display: true,
             position: 'bottom'
@@ -678,14 +808,17 @@ function drawEnergyTrend() {
                 }`
             }
           }
+
         },
 
         scales: {
+
           x: {
             title: {
               display: true,
               text: 'Waktu'
             },
+
             ticks: {
               maxTicksLimit: 10,
               maxRotation: 0,
@@ -695,12 +828,15 @@ function drawEnergyTrend() {
 
           y: {
             beginAtZero: true,
+
             title: {
               display: true,
               text: `${parameterLabel} (kWh)`
             }
           }
+
         }
+
       }
     }
   );
@@ -711,45 +847,57 @@ function drawEnergyTrend() {
 // ==============================
 
 function drawPFTrend() {
+
   if (pfChart) {
     pfChart.destroy();
     pfChart = null;
   }
 
+  // Semua = 3 garis.
+  // Pilihan 125, 150, 300 = 1 garis.
   const selectedMeters = pfCategory === 'ALL'
     ? PF_METERS
-    : PF_METERS.filter(m => m.id === pfCategory);
+    : PF_METERS.filter(meter => meter.id === pfCategory);
 
   const sortedRows = rows
-    .filter(r => dateOf(r))
+    .filter(record => dateOf(record))
     .slice()
     .sort((a, b) => dateOf(a) - dateOf(b));
 
   const datasets = selectedMeters.map((meter, index) => ({
+
     label: meter.title,
 
-    data: sortedRows.map(r => {
-      const value = r[meter.field];
+    data: sortedRows.map(record => {
+
+      const value = record[meter.field];
 
       return value === null ||
         value === undefined ||
         value === ''
           ? null
           : Number(value);
+
     }),
 
     borderColor: COLORS[index],
     backgroundColor: COLORS[index],
+
     borderWidth: 2,
+
     pointRadius: sortedRows.length > 80 ? 0 : 2,
     pointHoverRadius: 4,
+
     tension: 0.25,
     fill: false,
     spanGaps: true
+
   }));
 
   const hasData = datasets.some(ds =>
-    ds.data.some(v => v !== null && Number.isFinite(v))
+    ds.data.some(value =>
+      value !== null && Number.isFinite(value)
+    )
   );
 
   const empty = document.getElementById('enPFEmpty');
@@ -767,8 +915,10 @@ function drawPFTrend() {
       type: 'line',
 
       data: {
-        labels: sortedRows.map(r => {
-          const d = dateOf(r);
+
+        labels: sortedRows.map(record => {
+
+          const d = dateOf(record);
 
           return d.toLocaleString('id-ID', {
             day: '2-digit',
@@ -776,12 +926,15 @@ function drawPFTrend() {
             hour: '2-digit',
             minute: '2-digit'
           });
+
         }),
 
         datasets
+
       },
 
       options: {
+
         responsive: true,
         maintainAspectRatio: false,
 
@@ -791,18 +944,22 @@ function drawPFTrend() {
         },
 
         plugins: {
+
           legend: {
             display: true,
             position: 'bottom'
           }
+
         },
 
         scales: {
+
           x: {
             title: {
               display: true,
               text: 'Waktu'
             },
+
             ticks: {
               maxTicksLimit: 10,
               maxRotation: 0,
@@ -811,14 +968,16 @@ function drawPFTrend() {
           },
 
           y: {
-            min: 0,
-            max: 1,
+            beginAtZero: true,
+
             title: {
               display: true,
               text: 'Power Factor'
             }
           }
+
         }
+
       }
     }
   );
@@ -829,7 +988,9 @@ function drawPFTrend() {
 // ==============================
 
 export async function refresh_energy(getPeriod) {
+
   try {
+
     period = typeof getPeriod === 'function'
       ? getPeriod()
       : getPeriod || {};
@@ -842,10 +1003,12 @@ export async function refresh_energy(getPeriod) {
       .order('waktu_submit', { ascending: false })
       .limit(5000);
 
+    // Filter tanggal awal.
     if (period.from) {
       q = q.gte('tanggal', period.from);
     }
 
+    // Filter tanggal akhir.
     if (period.to) {
       q = q.lte('tanggal', period.to);
     }
@@ -869,6 +1032,7 @@ export async function refresh_energy(getPeriod) {
     render();
 
   } catch (e) {
+
     const pv = document.getElementById('pageView');
 
     if (pv) {
@@ -881,5 +1045,7 @@ export async function refresh_energy(getPeriod) {
     }
 
     console.error(e);
+
   }
+
 }
