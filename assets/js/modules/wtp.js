@@ -124,6 +124,7 @@ function renderShell(){
  .wtp-table th:nth-child(1){width:44%}.wtp-table th:nth-child(2){width:27%}.wtp-table th:nth-child(3){width:29%}
  .wtp-op-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
  .wtp-op-box{padding:10px;border:1px solid var(--border,#e2e8f0);border-radius:9px;font-size:12px}
+ .wtp-check-note{font-size:11px;color:var(--muted,#64748b);padding:8px 10px;background:var(--surface,#f8fafc);border-radius:8px;margin:8px 0}
  @media(max-width:900px){.wtp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wtp-textgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:560px){.wtp-grid,.wtp-textgrid,.wtp-threshold{grid-template-columns:minmax(0,1fr)}.wtp-chart{height:240px}.wtp-table{font-size:10px}.wtp-table td,.wtp-table th{padding:6px 3px}}
  </style>
@@ -131,7 +132,7 @@ function renderShell(){
  <section class="wtp-section"><h3>Ringkasan Parameter WTP</h3><p style="color:var(--muted);font-size:11px">Parameter dikelompokkan agar ringkas dan mudah dibaca.</p><div class="wtp-grid" id="wtpGroups"></div></section>
  <section class="wtp-section"><div class="panel-head"><div><h3>Parameter Trend</h3><p>Tren satu sistem WTP berdasarkan periode dan kategori.</p></div></div><div class="wtp-toolbar"><label>Kategori<select id="wtpCategory">${NUMERIC_GROUPS.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}</select></label><label>Parameter<select id="wtpField"></select></label></div><div class="wtp-chart"><canvas id="wtpTrend"></canvas><div class="chart-empty" id="wtpTrendEmpty">Belum ada data tren pada periode ini.</div></div></section>
  <section class="wtp-section"><div class="panel-head"><div><h3>Perbandingan Waktu Operasional</h3><p>Durasi berdasarkan perubahan status WTP Running dan Not Running.</p></div></div><div class="wtp-chart"><canvas id="wtpOperation"></canvas><div class="chart-empty" id="wtpOperationEmpty">Belum ada data status operasional.</div></div><div class="wtp-op-summary" id="wtpOperationSummary"></div></section>
- <section class="wtp-section"><div class="panel-head"><div><h3>Operational Indicator</h3><p>Indikator kondisi proses berdasarkan pencatatan teks terbaru.</p></div></div><div class="wtp-textgrid" id="wtpIndicators"></div></section>
+ <section class="wtp-section"><div class="panel-head"><div><h3>Operational Indicator</h3><p>Aktivitas terakhir, tanggal, shift, PIC, dan kondisi proses.</p></div></div><div id="wtpLatestUpdate" class="wtp-check-note"></div><div class="wtp-textgrid" id="wtpIndicators"></div></section>
  <section class="wtp-section"><div class="panel-head"><div><h3>Equipment Threshold & Condition</h3><p>Status parameter numerik berdasarkan data terakhir yang memiliki nilai dan master_batas.</p></div></div><div class="wtp-threshold" id="wtpThreshold"></div></section>`;
  document.getElementById('wtpCategory').value=selectedGroup;
  populateFieldSelect();
@@ -184,12 +185,39 @@ function drawOperation(){
  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,title:{display:true,text:'Jam'}}}}});
  document.getElementById('wtpOperationSummary').innerHTML=`<div class="wtp-op-box"><b>RUNNING</b><br>${num(s.running/60)} jam</div><div class="wtp-op-box"><b>NOT RUNNING</b><br>${num(s.notRunning/60)} jam</div>`;
 }
+function fmtDateTime(r){
+ const d=dt(r); return d?d.toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Waktu tidak tersedia';
+}
+function latestActivity(field, predicate=()=>true){
+ return rows.find(r=>r[field]!==null&&r[field]!==undefined&&String(r[field]).trim()!==''&&predicate(r[field],r))||null;
+}
+function picLine(r){
+ if(!r)return 'PIC: —';
+ return `Shift ${r.shift??'—'} · PIC ${r.pic||'—'}`;
+}
 function renderIndicators(){
- const latest=rows[0]||{};
- document.getElementById('wtpIndicators').innerHTML=TEXT_FIELDS.map(([f,n])=>{
-  const rec=latestValue(f),v=rec?.[f],c=textCondition(f,v);
-  return `<article class="wtp-indicator"><h4>${esc(n)}</h4><p>${esc(v??'Belum ada data')}</p><span class="wtp-pill ${statusClass(c.state)}">${esc(c.label)}</span><div style="font-size:10px;color:var(--muted);margin-top:6px">${esc(c.note)}</div></article>`;
+ const latestRecord=rows[0]||null;
+ const updateEl=document.getElementById('wtpLatestUpdate');
+ if(updateEl){
+  updateEl.innerHTML=latestRecord
+   ? `<strong>Update data terakhir:</strong> ${esc(fmtDateTime(latestRecord))} · Shift ${esc(latestRecord.shift??'—')} · PIC ${esc(latestRecord.pic||'—')}`
+   : 'Belum ada data WTP.';
+ }
+ const specs=[
+  {title:'Backwash MMF',field:'backwash_mmf',find:v=>/sudah|selesai|dilakukan|backwash/i.test(String(v)),detail:r=>String(r.backwash_mmf)},
+  {title:'Air Backwash Before & After',field:'air_backwash_before',find:(v,r)=>String(v??'').trim()!==''&&String(r.air_backwash_after??'').trim()!=='',detail:r=>`${r.air_backwash_before} → ${r.air_backwash_after}`},
+  {title:'Regenerasi Softener',field:'regenerasi_softener',find:v=>/sudah|selesai|dilakukan|regenerasi/i.test(String(v)),detail:r=>String(r.regenerasi_softener)},
+  {title:'CIP Membran',field:'cip',find:v=>/sudah|selesai|dilakukan|proses cip/i.test(String(v)),detail:r=>`${r.cip} · Tekanan RO ${r.ro_pressure_kgcm2==null?'—':num(r.ro_pressure_kgcm2)+' kg/cm²'}`}
+ ];
+ const cards=specs.map(s=>{
+  const r=latestActivity(s.field,s.find);
+  const value=r?s.detail(r):'Belum ada aktivitas tercatat';
+  const state=r?'normal':'unknown';
+  return `<article class="wtp-indicator"><h4>${esc(s.title)}</h4><p>${esc(value)}</p><span class="wtp-pill ${statusClass(state)}">${r?'Aktivitas tercatat':'Belum ada catatan aktivitas'}</span><div style="font-size:10px;color:var(--muted);margin-top:6px">${r?`${esc(fmtDateTime(r))}<br>${esc(picLine(r))}`:'Perlu verifikasi jadwal/kebutuhan'}</div></article>`;
  }).join('');
+ const latest=rows[0]||null;
+ const monitoring=`<article class="wtp-indicator"><h4>Monitoring WTP Terakhir</h4><p>${latest?esc(latest.status_wtp||'Status tidak diisi'):'Belum ada data'}</p><span class="wtp-pill ${latest?'normal':''}">${latest?'Data tercatat':'Belum ada laporan'}</span><div style="font-size:10px;color:var(--muted);margin-top:6px">${latest?`${esc(fmtDateTime(latest))}<br>${esc(picLine(latest))}`:'—'}</div></article>`;
+ document.getElementById('wtpIndicators').innerHTML=monitoring+cards;
 }
 function renderThreshold(){
  const el=document.getElementById('wtpThreshold');
