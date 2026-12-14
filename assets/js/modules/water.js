@@ -1,30 +1,682 @@
-import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
-const CFG = {"table": "air", "title": "WATER MONITORING", "desc": "Monitoring meter air dan konsumsi air per titik penggunaan.", "params": [["pakai_sibel1", "Pemakaian Sibel 1", "m³"], ["pakai_sibel2", "Pemakaian Sibel 2", "m³"], ["pakai_sibel3", "Pemakaian Sibel 3", "m³"], ["pakai_sibel4", "Pemakaian Sibel 4", "m³"], ["pakai_sibel5", "Pemakaian Sibel 5", "m³"], ["pakai_sibel6", "Pemakaian Sibel 6", "m³"]], "texts": [["meter_sibel1", "Meter Sibel 1"], ["meter_sibel2", "Meter Sibel 2"], ["meter_sibel3", "Meter Sibel 3"], ["meter_sibel4", "Meter Sibel 4"], ["meter_sibel5", "Meter Sibel 5"], ["meter_sibel6", "Meter Sibel 6"]], "group": null};
-let rows = [], limits = [], period = {}, trendChart = null, inspectionChart = null;
-let trendField = CFG.params[0]?.[0] || '', trendGroup = 'ALL';
-const fmt = v => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function rule(field) { return limits.find(x => x.modul === CFG.table && x.field === field); }
-function status(field, value) { const r = rule(field); if (value == null || !r) return 'unknown'; const n = Number(value), d = String(r.arah_alarm || '').toUpperCase(); if (!Number.isFinite(n)) return 'unknown'; if (d === 'HIGH') return n > Number(r.crit_threshold) ? 'critical' : n > Number(r.warn_threshold) ? 'warning' : 'normal'; if (d === 'LOW') return n < Number(r.crit_threshold) ? 'critical' : n < Number(r.warn_threshold) ? 'warning' : 'normal'; if (d === 'RANGE') { let x=r.range_threshold; if(typeof x==='string'){try{x=JSON.parse(x)}catch{return 'unknown'}} if(!x)return 'unknown'; return n<Number(x.crit_low)||n>Number(x.crit_high)?'critical':n<Number(x.warn_low)||n>Number(x.warn_high)?'warning':'normal'; } return 'unknown'; }
-const statusText = s => ({normal:'Normal',warning:'Warning',critical:'Critical',unknown:'Belum ada batas'}[s] || s);
-function render() {
- const pv=document.getElementById('pageView');
- pv.innerHTML=`<style>
- .um-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}.um-kpi,.um-panel{background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:13px;padding:16px}.um-kpi small{display:block;color:var(--muted,#64748b);margin-bottom:8px}.um-kpi strong{font-size:24px}.um-pill{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;background:#e2e8f0}.um-pill.normal{background:#dcfce7;color:#166534}.um-pill.warning{background:#fef3c7;color:#92400e}.um-pill.critical{background:#fee2e2;color:#991b1b}.um-toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.um-toolbar label{display:flex;flex-direction:column;gap:5px;font-size:12px;min-width:180px}.um-toolbar select{padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:inherit}.um-chart{height:320px;position:relative}.um-chart canvas{width:100%!important;height:100%!important}.um-textgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.um-text{padding:12px;border:1px solid var(--border);border-radius:9px}.um-text b{display:block;font-size:12px;margin-bottom:6px}@media(max-width:640px){.um-chart{height:260px}}
- </style>
- <div class="section-head"><div><h2>${CFG.title}</h2><p>${CFG.desc}</p></div><span class="tag">LIVE MONITORING</span></div>
- <section class="um-grid" id="umKpis"></section>
- <section class="um-panel"><h3>Parameter Trend</h3><div class="um-toolbar"><label>Parameter<select id="umField">${CFG.params.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></label>${CFG.group ? `<label>Unit<select id="umGroup"><option value="ALL">Semua</option></select></label>` : ''}</div><div class="um-chart"><canvas id="umTrend"></canvas><div class="chart-empty" id="umTrendEmpty">Belum ada data historis.</div></div></section>
- <section class="um-panel" style="margin-top:14px"><h3>Operational Condition</h3><div class="um-textgrid" id="umTexts"></div><div class="um-toolbar"><label>Indikator<select id="umInspect">${CFG.texts.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></label></div><div class="um-chart"><canvas id="umInspectChart"></canvas><div class="chart-empty" id="umInspectEmpty">Belum ada data inspeksi.</div></div></section>
- <section class="um-panel" style="margin-top:14px"><h3>Data History</h3><div class="table-wrap"><table><thead id="umHead"></thead><tbody id="umBody"></tbody></table></div></section>`;
- document.getElementById('umField').value=trendField;
- document.getElementById('umField').onchange=e=>{trendField=e.target.value;drawTrend()};
- if(CFG.group){const sel=document.getElementById('umGroup');sel.innerHTML='<option value="ALL">Semua</option>'+[...new Set(rows.map(r=>r[CFG.group]).filter(Boolean))].map(v=>`<option>${esc(v)}</option>`).join('');sel.value=trendGroup;sel.onchange=e=>{trendGroup=e.target.value;drawTrend()};}
- drawKpis();drawTrend();drawTexts();drawHistory();
+
+import { getClient } from '../services/supabase-client.js';
+
+const CFG = {
+  table: 'air',
+  title: 'WATER MONITORING',
+  desc: 'Monitoring meter air dan konsumsi air per titik penggunaan.'
+};
+
+// =====================================
+// KONFIGURASI METER AIR
+// =====================================
+
+const METERS = [
+  { id: '1', title: 'Sibel 1', field: 'pakai_sibel1', unit: 'm³' },
+  { id: '2', title: 'Sibel 2', field: 'pakai_sibel2', unit: 'm³' },
+  { id: '3', title: 'Sibel 3', field: 'pakai_sibel3', unit: 'm³' },
+  { id: '4', title: 'Sibel 4', field: 'pakai_sibel4', unit: 'm³' },
+  { id: '5', title: 'Sibel 5', field: 'pakai_sibel5', unit: 'm³' },
+  { id: '6', title: 'Sibel 6', field: 'pakai_sibel6', unit: 'm³' }
+];
+
+const COLORS = [
+  '#2563eb',
+  '#16a34a',
+  '#f59e0b',
+  '#9333ea',
+  '#0891b2',
+  '#e11d48'
+];
+
+let rows = [];
+let period = {};
+
+let trendChart = null;
+let trendField = 'ALL';
+
+// =====================================
+// HELPER
+// =====================================
+
+const fmt = value =>
+  Number(value).toLocaleString('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  });
+
+const esc = value =>
+  String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+
+function hasValue(value) {
+  return value !== null &&
+    value !== undefined &&
+    value !== '';
 }
-function drawKpis(){const el=document.getElementById('umKpis');if(!rows.length){el.innerHTML='<div class="um-kpi">Belum ada data pada periode ini.</div>';return}el.innerHTML=CFG.params.map(([f,n,u])=>{const rec=rows.find(r=>r[f]!=null&&r[f]!=='');const v=rec?.[f];const s=status(f,v);return `<article class="um-kpi"><small>${esc(n)}</small><strong>${v==null?'—':fmt(v)} <span style="font-size:12px">${esc(u||'')}</span></strong><div style="margin-top:8px"><span class="um-pill ${s}">${statusText(s)}</span></div></article>`}).join('')}
-function drawTrend(){if(trendChart){trendChart.destroy();trendChart=null}const list=rows.filter(r=>(!CFG.group||trendGroup==='ALL'||String(r[CFG.group])===trendGroup)&&r[trendField]!=null).slice().reverse();const empty=document.getElementById('umTrendEmpty');if(!list.length||!window.Chart){empty.style.display='grid';return}empty.style.display='none';trendChart=new Chart(document.getElementById('umTrend'),{type:'line',data:{labels:list.map(r=>`${r.tanggal||''} ${String(r.jam||'').slice(0,5)}`),datasets:[{label:CFG.params.find(x=>x[0]===trendField)?.[1]||trendField,data:list.map(r=>Number(r[trendField])),borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,.12)',fill:true,tension:.25}]},options:{responsive:true,maintainAspectRatio:false}})}
-function drawTexts(){const r=rows[0]||{};document.getElementById('umTexts').innerHTML=CFG.texts.length?CFG.texts.map(([f,n])=>`<div class="um-text"><b>${esc(n)}</b>${esc(r[f]??'—')}</div>`).join(''):'<div class="um-text">Tidak ada indikator teks.</div>';const field=CFG.texts[0]?.[0];const sel=document.getElementById('umInspect');if(!field){sel.parentElement.style.display='none';document.getElementById('umInspectEmpty').style.display='grid';return}sel.value=field;sel.onchange=drawInspection;drawInspection()}
-function drawInspection(){if(inspectionChart){inspectionChart.destroy();inspectionChart=null}const field=document.getElementById('umInspect').value;const vals=rows.map(r=>String(r[field]??'').toLowerCase());const good=vals.filter(v=>/tidak ada|normal|baik|aman|ok|selesai|off/.test(v)).length;const bad=vals.filter(v=>/bocor|abnormal|alarm|error|rusak|belum|buruk|ada/.test(v)).length;const unknown=vals.length-good-bad;const empty=document.getElementById('umInspectEmpty');if(!rows.length||!window.Chart){empty.style.display='grid';return}empty.style.display='none';inspectionChart=new Chart(document.getElementById('umInspectChart'),{type:'bar',data:{labels:['Baik / Normal','Perlu Perhatian','Tidak Terklasifikasi'],datasets:[{data:[good,bad,unknown],backgroundColor:['#16a34a','#dc2626','#94a3b8']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}})}
-function drawHistory(){const fields=['waktu_submit','shift','pic',...CFG.params.map(x=>x[0]),...CFG.texts.map(x=>x[0])];document.getElementById('umHead').innerHTML='<tr>'+fields.map(f=>`<th>${esc(f.replaceAll('_',' ').toUpperCase())}</th>`).join('')+'</tr>';document.getElementById('umBody').innerHTML=rows.length?rows.map(r=>'<tr>'+fields.map(f=>`<td>${esc(r[f]??'—')}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${fields.length}" class="empty">Belum ada data.</td></tr>`}
-export async function refresh_water(getPeriod){try{period=typeof getPeriod==='function'?getPeriod():getPeriod||{};const db=getClient();let q=db.from(CFG.table).select('*').order('waktu_submit',{ascending:false}).limit(500);if(period.from)q=q.gte('tanggal',period.from);if(period.to)q=q.lte('tanggal',period.to);const [res,lim]=await Promise.all([q,fetchMasterLimits()]);if(res.error)throw res.error;rows=res.data||[];limits=lim||[];render()}catch(e){document.getElementById('pageView').innerHTML=`<section class="card panel"><h3>Gagal memuat ${CFG.title}</h3><p>${esc(e.message||e)}</p></section>`;console.error(e)}}
+
+function dateOf(record) {
+  const raw = record?.waktu_submit ||
+    (
+      record?.tanggal && record?.jam
+        ? `${record.tanggal}T${record.jam}`
+        : null
+    );
+
+  if (!raw) return null;
+
+  const date = new Date(raw);
+
+  return Number.isNaN(date.getTime())
+    ? null
+    : date;
+}
+
+function dateText(record) {
+  const date = dateOf(record);
+
+  if (!date) return '—';
+
+  return date.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+// =====================================
+// DATA TERAKHIR SETIAP METER
+// =====================================
+
+function latestRecord(field) {
+  return rows.find(record =>
+    hasValue(record[field])
+  ) || null;
+}
+
+// =====================================
+// UPDATE WAKTU, SHIFT, PIC
+// =====================================
+
+function updateInfo(record) {
+  if (!record) {
+    return `
+      <div class="water-update">
+        Belum ada data update
+      </div>
+    `;
+  }
+
+  return `
+    <div class="water-update">
+      <div>Update: ${esc(dateText(record))}</div>
+      <div>
+        Shift ${esc(record.shift ?? '—')}
+        · PIC ${esc(record.pic || '—')}
+      </div>
+    </div>
+  `;
+}
+
+// =====================================
+// PERHITUNGAN PEMAKAIAN PERIODE
+// =====================================
+
+// Menjumlahkan seluruh pemakaian pada periode terpilih.
+function totalUsage(field) {
+  let total = 0;
+  let found = false;
+
+  rows.forEach(record => {
+    const raw = record[field];
+
+    if (!hasValue(raw)) return;
+
+    const value = Number(raw);
+
+    if (!Number.isFinite(value)) return;
+
+    total += value;
+    found = true;
+  });
+
+  return found ? total : null;
+}
+
+// =====================================
+// TOTAL PEMAKAIAN SEMUA METER
+// =====================================
+
+function grandTotalUsage() {
+  const values = METERS.map(meter =>
+    totalUsage(meter.field)
+  );
+
+  const available = values.filter(value =>
+    value !== null && Number.isFinite(value)
+  );
+
+  if (!available.length) return null;
+
+  return available.reduce((sum, value) => sum + value, 0);
+}
+
+// =====================================
+// RENDER DASHBOARD
+// =====================================
+
+function render() {
+  const pv = document.getElementById('pageView');
+
+  pv.innerHTML = `
+    <style>
+
+      .water-grid {
+        display: grid;
+        grid-template-columns: repeat(4,minmax(0,1fr));
+        gap: 12px;
+        margin: 14px 0;
+      }
+
+      .water-card,
+      .water-panel {
+        background: var(--card,#fff);
+        border: 1px solid var(--border,#e2e8f0);
+        border-radius: 13px;
+        padding: 15px;
+        min-width: 0;
+      }
+
+      .water-card small {
+        display: block;
+        color: var(--muted,#64748b);
+        font-size: 11px;
+        margin-bottom: 8px;
+      }
+
+      .water-card strong {
+        font-size: 24px;
+        overflow-wrap: anywhere;
+      }
+
+      .water-unit {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--muted,#64748b);
+      }
+
+      .water-update {
+        font-size: 10px;
+        line-height: 1.6;
+        color: var(--muted,#64748b);
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border,#e2e8f0);
+      }
+
+      .water-toolbar {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 12px 0;
+      }
+
+      .water-toolbar label {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 12px;
+        min-width: 180px;
+      }
+
+      .water-toolbar select {
+        padding: 9px;
+        border: 1px solid var(--border,#e2e8f0);
+        border-radius: 8px;
+        background: var(--card,#fff);
+        color: inherit;
+      }
+
+      .water-chart {
+        height: 320px;
+        position: relative;
+      }
+
+      .water-chart canvas {
+        width: 100% !important;
+        height: 100% !important;
+      }
+
+      .water-empty {
+        display: none;
+        position: absolute;
+        inset: 0;
+        place-items: center;
+        color: var(--muted,#64748b);
+        font-size: 12px;
+        pointer-events: none;
+      }
+
+      @media(max-width:900px) {
+        .water-grid {
+          grid-template-columns: repeat(3,minmax(0,1fr));
+        }
+      }
+
+      @media(max-width:640px) {
+        .water-grid {
+          grid-template-columns: repeat(2,minmax(0,1fr));
+        }
+
+        .water-chart {
+          height: 260px;
+        }
+      }
+
+      @media(max-width:420px) {
+        .water-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+    </style>
+
+    <!-- HEADER -->
+    <div class="section-head">
+      <div>
+        <h2>${CFG.title}</h2>
+        <p>${CFG.desc}</p>
+      </div>
+      <span class="tag">LIVE MONITORING</span>
+    </div>
+
+    <!-- ================================= -->
+    <!-- WATER MONITORING CARDS -->
+    <!-- ================================= -->
+
+    <section>
+
+      <h3>Water Monitoring</h3>
+
+      <p style="font-size:11px;color:var(--muted)">
+        Total pemakaian air berdasarkan periode yang dipilih.
+      </p>
+
+      <div class="water-grid" id="waterKpis"></div>
+
+    </section>
+
+    <!-- ================================= -->
+    <!-- PARAMETER TREND -->
+    <!-- ================================= -->
+
+    <section class="water-panel">
+
+      <h3>Parameter Trend</h3>
+
+      <div class="water-toolbar">
+
+        <label>
+          Parameter
+
+          <select id="waterField">
+
+            <option value="ALL">
+              Semua
+            </option>
+
+            ${METERS.map(meter => `
+              <option value="${meter.field}">
+                Pemakaian ${meter.title}
+              </option>
+            `).join('')}
+
+          </select>
+        </label>
+
+      </div>
+
+      <div class="water-chart">
+
+        <canvas id="waterTrend"></canvas>
+
+        <div class="water-empty" id="waterTrendEmpty">
+          Belum ada data historis.
+        </div>
+
+      </div>
+
+    </section>
+  `;
+
+  const select = document.getElementById('waterField');
+
+  select.value = trendField;
+
+  select.onchange = event => {
+    trendField = event.target.value;
+    drawTrend();
+  };
+
+  drawKpis();
+  drawTrend();
+}
+
+// =====================================
+// KARTU PEMAKAIAN AIR
+// =====================================
+
+function drawKpis() {
+  const el = document.getElementById('waterKpis');
+
+  // Total masing-masing meter.
+  const meterTotals = METERS.map(meter => ({
+    meter,
+    value: totalUsage(meter.field),
+    record: latestRecord(meter.field)
+  }));
+
+  // Total gabungan Sibel 1 sampai 6.
+  const grandTotal = grandTotalUsage();
+
+  el.innerHTML = `
+
+    <!-- KARTU TOTAL PEMAKAIAN -->
+    <article class="water-card">
+
+      <small>Total Pemakaian Air</small>
+
+      <strong>
+        ${grandTotal === null ? '—' : fmt(grandTotal)}
+        <span class="water-unit">m³</span>
+      </strong>
+
+      <div style="font-size:10px;color:var(--muted);margin-top:8px">
+        Total Sibel 1 sampai Sibel 6
+      </div>
+
+    </article>
+
+    <!-- KARTU MASING-MASING SIBEL -->
+    ${meterTotals.map(({ meter, value, record }) => `
+
+      <article class="water-card">
+
+        <small>Pemakaian ${meter.title}</small>
+
+        <strong>
+          ${value === null ? '—' : fmt(value)}
+          <span class="water-unit">${meter.unit}</span>
+        </strong>
+
+        ${updateInfo(record)}
+
+      </article>
+
+    `).join('')}
+
+  `;
+}
+
+// =====================================
+// PARAMETER TREND
+// =====================================
+
+function drawTrend() {
+
+  if (trendChart) {
+    trendChart.destroy();
+    trendChart = null;
+  }
+
+  // Semua = 6 garis.
+  // Pilihan satu Sibel = 1 garis.
+  const selectedMeters = trendField === 'ALL'
+    ? METERS
+    : METERS.filter(meter =>
+        meter.field === trendField
+      );
+
+  // Urutkan data dari waktu paling lama ke terbaru.
+  const sortedRows = rows
+    .filter(record => dateOf(record))
+    .slice()
+    .sort((a, b) =>
+      dateOf(a).getTime() - dateOf(b).getTime()
+    );
+
+  // Buat dataset masing-masing meter.
+  const datasets = selectedMeters.map(meter => {
+
+    const colorIndex = METERS.findIndex(item =>
+      item.id === meter.id
+    );
+
+    return {
+
+      label: `Pemakaian ${meter.title}`,
+
+      data: sortedRows.map(record => {
+
+        const raw = record[meter.field];
+
+        if (!hasValue(raw)) {
+          return null;
+        }
+
+        const value = Number(raw);
+
+        return Number.isFinite(value)
+          ? value
+          : null;
+
+      }),
+
+      borderColor: COLORS[colorIndex],
+
+      backgroundColor: COLORS[colorIndex],
+
+      borderWidth: 2,
+
+      pointRadius: sortedRows.length > 80 ? 0 : 2,
+
+      pointHoverRadius: 4,
+
+      tension: 0.25,
+
+      fill: false,
+
+      // Menyambungkan garis saat terdapat data kosong.
+      spanGaps: true
+
+    };
+
+  });
+
+  const hasData = datasets.some(dataset =>
+    dataset.data.some(value =>
+      value !== null && Number.isFinite(value)
+    )
+  );
+
+  const empty = document.getElementById('waterTrendEmpty');
+
+  if (!hasData || !window.Chart) {
+    empty.style.display = 'grid';
+    return;
+  }
+
+  empty.style.display = 'none';
+
+  trendChart = new Chart(
+    document.getElementById('waterTrend'),
+    {
+      type: 'line',
+
+      data: {
+
+        labels: sortedRows.map(record => {
+
+          const date = dateOf(record);
+
+          return date.toLocaleString('id-ID', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+
+        }),
+
+        datasets
+
+      },
+
+      options: {
+
+        responsive: true,
+
+        maintainAspectRatio: false,
+
+        interaction: {
+          mode: 'index',
+          intersect: false
+        },
+
+        plugins: {
+
+          legend: {
+            display: true,
+            position: 'bottom'
+          },
+
+          tooltip: {
+
+            callbacks: {
+
+              label: context => {
+
+                const value = context.parsed.y;
+
+                return `${context.dataset.label}: ${
+                  value === null
+                    ? '—'
+                    : fmt(value) + ' m³'
+                }`;
+
+              }
+
+            }
+
+          }
+
+        },
+
+        scales: {
+
+          x: {
+
+            title: {
+              display: true,
+              text: 'Waktu'
+            },
+
+            ticks: {
+              maxTicksLimit: 10,
+              maxRotation: 0,
+              autoSkip: true
+            }
+
+          },
+
+          y: {
+
+            beginAtZero: false,
+
+            title: {
+              display: true,
+              text: 'Pemakaian (m³)'
+            }
+
+          }
+
+        }
+
+      }
+
+    }
+  );
+}
+
+// =====================================
+// REFRESH DATA SUPABASE
+// =====================================
+
+export async function refresh_water(getPeriod) {
+
+  try {
+
+    period = typeof getPeriod === 'function'
+      ? getPeriod()
+      : getPeriod || {};
+
+    const db = getClient();
+
+    let q = db
+      .from(CFG.table)
+      .select('*')
+      .order('waktu_submit', {
+        ascending: false
+      })
+      .limit(5000);
+
+    // Filter tanggal awal.
+    if (period.from) {
+      q = q.gte('tanggal', period.from);
+    }
+
+    // Filter tanggal akhir.
+    if (period.to) {
+      q = q.lte('tanggal', period.to);
+    }
+
+    const res = await q;
+
+    if (res.error) {
+      throw res.error;
+    }
+
+    rows = (res.data || [])
+      .slice()
+      .sort((a, b) =>
+        (dateOf(b)?.getTime() || 0) -
+        (dateOf(a)?.getTime() || 0)
+      );
+
+    render();
+
+  } catch (error) {
+
+    const pv = document.getElementById('pageView');
+
+    if (pv) {
+      pv.innerHTML = `
+        <section class="card panel">
+          <h3>Gagal memuat ${CFG.title}</h3>
+          <p>${esc(error?.message || error)}</p>
+        </section>
+      `;
+    }
+
+    console.error(error);
+
+  }
+
+}
