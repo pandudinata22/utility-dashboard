@@ -13,6 +13,7 @@ import { refresh_cleanliness } from './modules/cleanliness.js';
 import { refreshDataInput } from './modules/data-input.js';
 import { refreshDataExplorer } from './modules/data-explorer.js';
 import { refreshMasterBatas } from './modules/master-batas.js';
+import { refreshUtilityMaps } from './modules/utility-maps.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -31,7 +32,8 @@ const refreshers = {
   kebersihan: refresh_cleanliness,
   input: refreshDataInput,
   explorer: refreshDataExplorer,
-  master_batas: refreshMasterBatas
+  master_batas: refreshMasterBatas,
+  utility_maps: refreshUtilityMaps
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -43,7 +45,11 @@ function navigate(key) {
 
   // Filter periode hanya digunakan pada halaman monitoring dan overview.
   const periodFilter = document.querySelector('.filter-bar');
-  if (periodFilter) periodFilter.hidden = key === 'master_batas';
+  if (periodFilter) {
+    const hidePeriod = ['master_batas', 'utility_maps'].includes(key);
+    periodFilter.style.display = hidePeriod ? 'none' : '';
+    periodFilter.hidden = hidePeriod;
+  }
 
   refreshCurrentPage();
 }
