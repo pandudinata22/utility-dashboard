@@ -269,7 +269,9 @@ function drawTrend() {
   const empty = document.getElementById('n2TrendEmpty');
   const selected = trendUnit === 'ALL' ? EQUIPMENT : EQUIPMENT.filter(item => item.id === trendUnit);
   const allTimes = [...new Set(rows
-    .filter(row => selected.some(item => item.id === equipmentOf(row)) && row[trendField] !== null && row[trendField] !== undefined && row[trendField] !== '')
+    .filter(row => selected.some(item => item.id === equipmentOf(row)) &&
+      row[trendField] !== null && row[trendField] !== undefined &&
+      row[trendField] !== '' && Number.isFinite(Number(row[trendField])))
     .map(timestamp))]
     .sort((a, b) => new Date(a) - new Date(b));
 
@@ -287,7 +289,8 @@ function drawTrend() {
 
   const datasets = selected.map(equipment => {
     const byTime = new Map(recordsFor(equipment.id)
-      .filter(row => row[trendField] !== null && row[trendField] !== undefined && row[trendField] !== '')
+      .filter(row => row[trendField] !== null && row[trendField] !== undefined &&
+        row[trendField] !== '' && Number.isFinite(Number(row[trendField])))
       .map(row => [timestamp(row), Number(row[trendField])]));
     const color = COLORS[EQUIPMENT.findIndex(item => item.id === equipment.id)];
     return {
@@ -296,9 +299,11 @@ function drawTrend() {
       borderColor: color,
       backgroundColor: color,
       pointBackgroundColor: color,
-      pointRadius: 2,
+      pointRadius: byTime.size > 60 ? 0 : 2,
+      pointHoverRadius: 4,
       borderWidth: 2,
-      spanGaps: false,
+      spanGaps: true,
+      fill: false,
       tension: 0.25
     };
   });
