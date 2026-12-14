@@ -12,6 +12,7 @@ import { refresh_water } from './modules/water.js';
 import { refresh_cleanliness } from './modules/cleanliness.js';
 import { refreshDataInput } from './modules/data-input.js';
 import { refreshDataExplorer } from './modules/data-explorer.js';
+import { refreshMasterBatas } from './modules/master-batas.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -29,7 +30,8 @@ const refreshers = {
   air: refresh_water,
   kebersihan: refresh_cleanliness,
   input: refreshDataInput,
-  explorer: refreshDataExplorer
+  explorer: refreshDataExplorer,
+  master_batas: refreshMasterBatas
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -38,6 +40,11 @@ function refreshCurrentPage() {
 function navigate(key) {
   currentPage = key;
   if (key === 'overview') pageView.innerHTML = overviewHTML;
+
+  // Filter periode hanya digunakan pada halaman monitoring dan overview.
+  const periodFilter = document.querySelector('.filter-bar');
+  if (periodFilter) periodFilter.hidden = key === 'master_batas';
+
   refreshCurrentPage();
 }
 getPeriod = initDateFilter(refreshCurrentPage);
