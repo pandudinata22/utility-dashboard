@@ -151,6 +151,22 @@ export async function refreshDataInput() {
     if(error) throw error;
     return [...new Set((data||[]).map(r=>r[field]).filter(v=>v!==null && String(v).trim()!=='' ).map(String))].sort((a,b)=>a.localeCompare(b,'id'));
   }
+  function n2UnitKey(value) {
+    const text = String(value || '').trim().toUpperCase();
+    const siteMatch = text.match(/GD\\s*\\.?\\s*([46])/i);
+    const generatorMatch = text.match(/GENERATOR\\s*0?([12])/i);
+    if (siteMatch && generatorMatch) return `GD${siteMatch[1]}_L${generatorMatch[1]}`;
+    const compact = text.replace(/[_-]/g, ' ');
+    const gd = compact.match(/GD\\s*\\.?\\s*([46])/i)?.[1];
+    const line = compact.match(/(?:LINE|L)\\s*0?([12])/i)?.[1];
+    if (gd && line) return `GD${gd}_L${line}`;
+    return null;
+  }
+
+  function selectedN2UnitKey(value) {
+    return n2UnitKey(value);
+  }
+
   async function updateHistoricalExamples(key, client) {
     const cfg = TABLES[key];
     if (!cfg) return;
@@ -161,15 +177,28 @@ export async function refreshDataInput() {
       const input = form.elements[field];
       if (!input) return;
       try {
-        let query = client.from(cfg.table)
-          .select(`${field},waktu_submit`)
-          .not(field, 'is', null)
-          .order('waktu_submit', { ascending: false, nullsFirst: false })
-          .limit(1);
-        if (selectedUnit && cfg.fields.includes('unit')) query = query.eq('unit', selectedUnit);
-        const { data, error } = await query;
-        if (error) throw error;
-        const value = data?.[0]?.[field];
+        let value = null;
+        if (key === 'n2_generator' && selectedUnit) {
+          const targetUnit = selectedN2UnitKey(selectedUnit);
+          const { data, error } = await client.from(cfg.table)
+            .select(`${field},unit,waktu_submit`)
+            .not(field, 'is', null)
+            .order('waktu_submit', { ascending: false, nullsFirst: false })
+            .limit(1000);
+          if (error) throw error;
+          const match = (data || []).find(row => n2UnitKey(row.unit) === targetUnit);
+          value = match?.[field];
+        } else {
+          let query = client.from(cfg.table)
+            .select(`${field},waktu_submit`)
+            .not(field, 'is', null)
+            .order('waktu_submit', { ascending: false, nullsFirst: false })
+            .limit(1);
+          if (selectedUnit && cfg.fields.includes('unit')) query = query.eq('unit', selectedUnit);
+          const { data, error } = await query;
+          if (error) throw error;
+          value = data?.[0]?.[field];
+        }
         if (value === null || value === undefined || value === '') {
           input.placeholder = 'Belum ada data historis';
           return;
