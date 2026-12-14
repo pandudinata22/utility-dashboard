@@ -15,7 +15,7 @@ const TABLES = {
   },
   wtp: {
     title: 'WTP', table: 'wtp',
-    fields: ['tanggal','jam','shift','pic','status_wtp','arus_hpp_a','suhu_hpp_c','arus_booster_a','suhu_booster_c','arus_dist_gd4_a','suhu_dist_gd4_c','arus_dist_gd67_a','suhu_dist_gd67_c','mmf_inlet_kgcm2','tds_ppm','konduktivitas_us','permeate_ro_lpm','reject_ro_lpm','ro_pressure_kgcm2','cartridge_pressure_kgcm2','chemical','backwash_mmf','air_backwash_before','air_backwash_after','regenerasi_softener','cip','uv','level_ro1_pct','level_ro2_pct','level_ro_gd4_pct']
+    fields: ['tanggal','jam','shift','pic','status_wtp','arus_hpp_a','suhu_hpp_c','arus_booster_a','suhu_booster_c','arus_dist_gd4_a','suhu_dist_gd4_c','arus_dist_gd67_a','suhu_dist_gd67_c','mmf_inlet_kgcm2','ph','tds_ppm','konduktivitas_us','permeate_ro_lpm','reject_ro_lpm','ro_pressure_kgcm2','cartridge_pressure_kgcm2','chemical','backwash_mmf','air_backwash_before','air_backwash_after','regenerasi_softener','cip','uv','level_ro1_pct','level_ro2_pct','level_ro_gd4_pct']
   },
   lvmdp: {
     title: 'LVMDP & Trafo', table: 'lvmdp',
@@ -35,7 +35,7 @@ const TABLES = {
   },
   kebersihan: {
     title: 'Area Cleanliness', table: 'kebersihan',
-    fields: ['tanggal','jam','shift','pic','lokasi','lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','skor_pct','dokumentasi']
+    fields: ['tanggal','jam','shift','pic','lokasi','lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan']
   }
 };
 
@@ -55,7 +55,7 @@ const LABELS = {
   cleaning_strainer:['Cleaning Strainer',''], chemical:['Chemical',''], blowdown:['Blowdown',''], steam_output_ton:['Steam Output','ton'],
   arus_hpp_a:['Arus HPP','A'], suhu_hpp_c:['Suhu HPP','°C'], arus_booster_a:['Arus Booster','A'], suhu_booster_c:['Suhu Booster','°C'],
   arus_dist_gd4_a:['Arus Distribusi GD4','A'], suhu_dist_gd4_c:['Suhu Distribusi GD4','°C'], arus_dist_gd67_a:['Arus Distribusi GD6/7','A'], suhu_dist_gd67_c:['Suhu Distribusi GD6/7','°C'],
-  mmf_inlet_kgcm2:['MMF Inlet','kg/cm²'], tds_ppm:['TDS','ppm'], konduktivitas_us:['Konduktivitas','µS/cm'],
+  mmf_inlet_kgcm2:['MMF Inlet','kg/cm²'], ph:['pH',''], tds_ppm:['TDS','ppm'], konduktivitas_us:['Konduktivitas','µS/cm'],
   permeate_ro_lpm:['RO Permeate','LPM'], reject_ro_lpm:['RO Reject','LPM'], ro_pressure_kgcm2:['RO Pressure','kg/cm²'],
   cartridge_pressure_kgcm2:['Cartridge Pressure','kg/cm²'], backwash_mmf:['Backwash MMF',''], air_backwash_before:['Air Backwash Sebelum',''], air_backwash_after:['Air Backwash Sesudah',''],
   regenerasi_softener:['Regenerasi Softener',''], cip:['CIP',''], uv:['UV',''], level_ro1_pct:['Level RO 1','%'], level_ro2_pct:['Level RO 2','%'], level_ro_gd4_pct:['Level RO GD4','%'],
@@ -96,13 +96,18 @@ export async function refreshDataInput() {
       .di-field input[readonly]{background:#f1f5f9;color:#475569;cursor:not-allowed}
       .di-unit{font-size:12px;font-weight:500;color:#718096;white-space:nowrap}
       .di-status{padding:10px 13px;background:#f4f7fb;border-radius:10px;color:#53647a;font-size:13px}
+      .di-warning{margin:14px 0 18px;padding:14px 17px;border:1px solid #f2d28b;border-left:4px solid #d99a22;background:#fff9e9;border-radius:11px;color:#654b16;font-size:13px;line-height:1.5}
+      .di-warning strong{display:block;margin-bottom:5px;font-size:13px}
+      .di-warning ul{margin:5px 0 0;padding-left:19px}
+      .di-warning li{margin:2px 0}
       .di-actions .btn-primary{min-height:42px;padding:0 20px;border-radius:10px}
       @media(max-width:1200px){.di-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
       @media(max-width:760px){.di-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
-      @media(max-width:480px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}.di-form-grid{grid-template-columns:1fr}}
+      @media(max-width:480px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}
     </style>
     <section class="card panel di-form-shell">
       <div class="panel-head"><div><h3>Form Input Monitoring Utility</h3><p>Form mengikuti kolom pada tabel database masing-masing kategori equipment.</p></div></div>
+      <div class="di-warning" role="note"><strong>PERHATIAN – ATURAN PENGISIAN</strong><ul><li>Semua kolom wajib diisi.</li><li>Semua nilai angka tidak boleh minus (minimal 0), kecuali batas minimum/maksimum khusus yang ditampilkan pada field.</li><li>Angka ribuan ditulis tanpa titik atau pemisah, contoh: <b>1500</b>.</li><li>Angka desimal menggunakan koma, contoh: <b>12,5</b>.</li><li>Jangan gunakan titik sebagai pemisah desimal atau ribuan.</li></ul></div>
       <div style="display:grid;grid-template-columns:minmax(220px,360px) 1fr;gap:14px;margin:18px 0;align-items:end">
         <label>Kategori<select id="di-category" required style="width:100%;padding:11px;border:1px solid #d5dbe7;border-radius:8px"><option value="">Pilih kategori</option>${Object.entries(TABLES).map(([k,v])=>`<option value="${k}">${v.title}</option>`).join('')}</select></label>
         <div id="di-status" class="di-status" role="status">Pilih kategori untuk menampilkan field database.</div>
@@ -149,12 +154,20 @@ export async function refreshDataInput() {
         if(field==='shift') options=['1','2','3'];
         else if(field==='pic') options=picOptions;
         else if(key==='kompresor' && field==='unit') options=[
-          'Air Compressor 04 GD.4',
-          'Air Compressor 01 GD.6',
-          'Air Compressor 02 GD.7',
-          'Air Compressor 03 GD.7'
+          'Air Compressor 04 GD.4','Air Compressor 01 GD.6','Air Compressor 02 GD.7','Air Compressor 03 GD.7'
         ];
         else if(key==='kompresor' && field==='mode') options=['IDLE','LOAD','OFF'];
+        else if(key==='n2_generator' && field==='unit') options=[
+          'N2 GD 4 Line 1','N2 GD 4 Line 2','N2 GD 6 Line 1','N2 GD 6 Line 2'
+        ];
+        else if(key==='n2_generator' && field==='status') options=['Running','Idle','Off'];
+        else if(key==='boiler' && field==='unit') options=[
+          {value:'Boiler 1',label:'Boiler 1 (2 T)'},{value:'Boiler 2',label:'Boiler 2 (2.5 T)'}
+        ];
+        else if(key==='boiler' && field==='status') options=['Running','Idle','OFF'];
+        else if(key==='boiler' && field==='cleaning_strainer') options=['Sudah','Belum'];
+        else if(key==='wtp' && (field==='air_backwash_before' || field==='air_backwash_after')) options=['Keruh','Jernih'];
+        else if(key==='lvmdp' && ['l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a','l555_balance_v','l555_balance_a'].includes(field)) options=['Ya','Tidak'];
         else if(field==='tanggal' || field==='jam') options=null;
         else if(!isNumeric(field)) options=await getOptions(client,cfg.table,field);
         fields.push({field,options});
@@ -165,15 +178,9 @@ export async function refreshDataInput() {
         if(field==='tanggal') control=`<input name="${field}" type="date" required readonly aria-readonly="true">`;
         else if(field==='jam') control=`<input name="${field}" type="time" required readonly aria-readonly="true">`;
         else if(field==='shift') control=`<input name="${field}" type="text" required readonly aria-readonly="true">`;
-        else if(options) control=`<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v=>`<option value="${esc(v)}">${esc(key==='kompresor' && field==='unit' ? ({'Air Compressor 04 GD.4':'Comp 4','Air Compressor 01 GD.6':'Comp 6','Air Compressor 02 GD.7':'Comp 7.1','Air Compressor 03 GD.7':'Comp 7.2'}[v] || v) : v)}</option>`).join('')}</select>${options.length?'':`<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
+        else if(options) control=`<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v=>{const value=typeof v==='object'?v.value:v;const label=typeof v==='object'?v.label:(key==='kompresor' && field==='unit'?({'Air Compressor 04 GD.4':'Comp 4','Air Compressor 01 GD.6':'Comp 6','Air Compressor 02 GD.7':'Comp 7.1','Air Compressor 03 GD.7':'Comp 7.2'}[v]||v):v);return `<option value="${esc(value)}">${esc(label)}</option>`;}).join('')}</select>${options.length?'':`<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
         else {
-          let min='', max='';
-          if(key==='kompresor') {
-            if(field==='running_hour') { min=' min="1000" max="30000"'; }
-            if(field==='tekanan_sistem_bar') { min=' min="0"'; }
-            if(field==='suhu_motor_c' || field==='suhu_oli_c') { min=' min="20" max="100"'; }
-          }
-          control=`<input name="${field}" type="number" step="any" required${min}>`;
+          control=`<input name="${field}" type="text" inputmode="decimal" autocomplete="off" placeholder="Contoh: 12,5" required>`;
         }
         return `<label class="di-field"><span class="di-field-label">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}</span>${control}</label>`;
       }).join('');
@@ -198,14 +205,27 @@ export async function refreshDataInput() {
       for(const field of cfg.fields) {
         const el=form.elements[field];
         if(!el || !String(el.value).trim()) throw new Error(`Field ${human(field)} wajib diisi.`);
-        payload[field]=isNumeric(field)?Number(el.value):el.value;
-        if(isNumeric(field) && !Number.isFinite(payload[field])) throw new Error(`Nilai ${human(field)} tidak valid.`);
+        if(isNumeric(field)) {
+          const raw=String(el.value).trim();
+          if(!/^\d+(,\d+)?$/.test(raw)) throw new Error(`${human(field)} harus angka. Gunakan koma untuk desimal (contoh 12,5) dan tanpa pemisah ribuan (contoh 1500).`);
+          payload[field]=Number(raw.replace(',','.'));
+          if(!Number.isFinite(payload[field]) || payload[field]<0) throw new Error(`${human(field)} tidak boleh minus dan harus berupa angka valid.`);
+        } else {
+          payload[field]=el.value;
+        }
+        const n=payload[field];
         if(key==='kompresor') {
-          const n=payload[field];
-          if(field==='running_hour' && (n<1000 || n>30000)) throw new Error('Running Hour harus antara 1.000 sampai 30.000 jam.');
-          if(field==='tekanan_sistem_bar' && n<0) throw new Error('Tekanan Sistem tidak boleh minus.');
+          if(field==='running_hour' && (n<1000 || n>30000)) throw new Error('Running Hour harus antara 1000 sampai 30000 jam.');
           if((field==='suhu_motor_c' || field==='suhu_oli_c') && (n<20 || n>100)) throw new Error(`${human(field)} harus antara 20 sampai 100 °C.`);
         }
+        if(key==='n2_generator') {
+          if(field==='suhu_unit_c' && (n<20 || n>100)) throw new Error('Suhu Unit harus antara 20 sampai 100 °C.');
+          if((field==='freq_min_hz' || field==='freq_max_hz') && n>100) throw new Error('Frekuensi maksimum input adalah 100 Hz.');
+          if((field==='suhu_h_c' || field==='suhu_l_c') && n>100) throw new Error('Suhu H dan Suhu L maksimum 100 °C.');
+          if(field==='purity_pct' && (n<50 || n>100)) throw new Error('Purity harus antara 50 sampai 100%.');
+          if(field==='suhu_area_c' && (n<20 || n>100)) throw new Error('Suhu Area harus antara 20 sampai 100 °C.');
+        }
+        if(key==='wtp' && ['level_ro1_pct','level_ro2_pct','level_ro_gd4_pct'].includes(field) && n>100) throw new Error(`${human(field)} harus antara 0 sampai 100%.`);
       }
       const derived=DERIVED[key];
       if(derived) {
