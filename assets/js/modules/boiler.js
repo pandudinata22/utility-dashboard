@@ -174,7 +174,7 @@ function drawTrend(){
    data:timeKeys.map(t=>byTime.has(t)?byTime.get(t):null),
    borderColor:eq.color,backgroundColor:eq.color,borderWidth:2,
    tension:.25,pointRadius:data.length>40?0:2,pointHoverRadius:4,
-   spanGaps:false,fill:false
+   spanGaps:true,fill:false
   };
  }).filter(ds=>ds.data.some(v=>v!==null));
  if(!datasets.length){empty.style.display='block';return}
