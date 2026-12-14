@@ -151,14 +151,46 @@ function drawTrend(){
  if(trendChart){trendChart.destroy();trendChart=null}
  const canvas=document.getElementById('blTrendChart'), empty=document.getElementById('blTrendEmpty');
  if(!canvas||!window.Chart)return;
+
+ // Shared timestamps keep both Boiler series aligned to the selected date range.
  const chosen=trendUnit==='ALL'?EQUIPMENT:EQUIPMENT.filter(e=>e.id===trendUnit);
- const datasets=chosen.map((eq,i)=>{
-  const data=recordsFor(eq.id);
-  return {label:eq.label,data:data.filter(r=>r[trendField]!=null).map(r=>({x:new Date(stamp(r)).toLocaleString('id-ID',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),y:Number(r[trendField])})),borderColor:eq.color,backgroundColor:eq.color,tension:.25,pointRadius:2,spanGaps:false};
- }).filter(ds=>ds.data.length);
+ const series=chosen.map(eq=>{
+  const data=recordsFor(eq.id)
+   .filter(r=>r[trendField]!==null&&r[trendField]!==undefined&&r[trendField]!==''&&Number.isFinite(Number(r[trendField])))
+   .map(r=>({time:dateOf(r).getTime(),value:Number(r[trendField])}))
+   .filter(p=>Number.isFinite(p.time))
+   .sort((a,b)=>a.time-b.time);
+  return {eq,data};
+ });
+ const timeKeys=[...new Set(series.flatMap(s=>s.data.map(p=>p.time)))].sort((a,b)=>a-b);
+ if(!timeKeys.length){empty.style.display='block';return}
+ const labels=timeKeys.map(t=>new Date(t).toLocaleString('id-ID',{
+  day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'
+ }));
+ const datasets=series.map(({eq,data})=>{
+  const byTime=new Map(data.map(p=>[p.time,p.value]));
+  return {
+   label:eq.label,
+   data:timeKeys.map(t=>byTime.has(t)?byTime.get(t):null),
+   borderColor:eq.color,backgroundColor:eq.color,borderWidth:2,
+   tension:.25,pointRadius:data.length>40?0:2,pointHoverRadius:4,
+   spanGaps:false,fill:false
+  };
+ }).filter(ds=>ds.data.some(v=>v!==null));
  if(!datasets.length){empty.style.display='block';return}
  empty.style.display='none';
- trendChart=new Chart(canvas,{type:'line',data:{datasets},options:{responsive:true,maintainAspectRatio:false,parsing:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:true,position:'bottom'}},scales:{x:{type:'category',ticks:{maxTicksLimit:7,maxRotation:0,autoSkip:true}},y:{beginAtZero:false}}}});
+ trendChart=new Chart(canvas,{
+  type:'line',data:{labels,datasets},
+  options:{
+   responsive:true,maintainAspectRatio:false,
+   interaction:{mode:'index',intersect:false},
+   plugins:{legend:{display:true,position:'bottom'}},
+   scales:{
+    x:{type:'category',ticks:{maxTicksLimit:8,maxRotation:0,minRotation:0,autoSkip:true},title:{display:true,text:'Waktu'}},
+    y:{beginAtZero:false,title:{display:true,text:PARAMS.find(p=>p[0]===trendField)?.[2]||''}}
+   }
+  }
+ });
 }
 function operationalStats(id){
  const data=recordsFor(id); let running=0,idle=0;
