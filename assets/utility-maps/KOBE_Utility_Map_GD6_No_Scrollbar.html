@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOBE Utility Map — GD6</title>
+<style>
+:root{--bg:#071326;--panel:#102344;--panel2:#142b50;--line:#29466f;--txt:#edf5ff;--muted:#9db1cf;--blue:#3998ff;--teal:#21c6b2;--purple:#b16cff;--water:#39baff;--n2:#ff963e;--air:#36d477}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:linear-gradient(135deg,#071329,#10274a);color:var(--txt);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}.wrap{max-width:1450px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}h1{font-size:clamp(22px,3vw,32px);margin:0;letter-spacing:-.04em}header p{margin:4px 0 0;color:var(--muted)}.pill{border:1px solid #34577f;background:#12294a;border-radius:30px;padding:7px 11px;font-size:11px;color:#c8dcf8}
+.master{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;background:#102344;border:1px solid #34557e;border-radius:15px;margin-bottom:12px}.master strong{font-size:14px}.master small{display:block;color:var(--muted);margin-top:3px}
+button{border:1px solid #3c5d86;background:#142d50;color:#e8f2ff;border-radius:10px;padding:9px 12px;font-weight:700;font-size:12px;cursor:pointer;transition:.15s}button:hover:not(:disabled){filter:brightness(1.2);transform:translateY(-1px)}button:disabled{opacity:.3;cursor:not-allowed;filter:grayscale(1)}button.active{color:#071326;background:#eaf3ff;border-color:white}
+#masterToggle{min-width:190px;background:#19395f}#masterToggle.on{background:#27ce7b;border-color:#27ce7b;color:#062515}
+.filters{display:flex;gap:7px;flex-wrap:wrap;padding:12px;background:#0d203d;border:1px solid #29466f;border-radius:14px;margin-bottom:12px}.filters .group{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-right:10px;margin-right:4px;border-right:1px solid #2b4568}.filters .group:last-child{border:0}.group-label{font-size:10px;color:#8ea7c9;font-weight:800;letter-spacing:.08em;margin-right:3px}
+button[data-k="147"].active{background:var(--blue);border-color:var(--blue)}button[data-k="197"].active{background:var(--teal);border-color:var(--teal)}button[data-k="1733"].active{background:var(--purple);border-color:var(--purple)}button[data-k="well6"].active{background:var(--water);border-color:var(--water)}button[data-k="n2gd6"].active{background:var(--n2);border-color:var(--n2)}button[data-k="comp6"].active{background:var(--air);border-color:var(--air)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:12px}.card{background:linear-gradient(160deg,#112749,#0c1d37);border:1px solid #2c4a73;border-radius:17px;padding:14px;min-width:0}.cardhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.cardhead b{font-size:15px}.cardhead span{font-size:11px;color:var(--muted)}/* Sembunyikan scrollbar, tetapi scrolling tetap berfungsi */
+/* Scrollbar disembunyikan, tetapi area tetap dapat digulir bila diperlukan */
+html, body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+}
+
+.viewport {
+  overflow: auto;
+  border: 1px solid #2b4a73;
+  border-radius: 12px;
+  background: #091a32;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.viewport::-webkit-scrollbar {
+  display: none;
+}
+svg{display:block;width:100%;min-width:760px;height:auto;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:28px 28px}
+.build{fill:#10284a;stroke:#7594bd;stroke-width:2}.zone{fill:#0b1e38;stroke:#34547d;stroke-dasharray:6 5}.zlabel{fill:#a9c1e2;font-size:12px;font-weight:800;letter-spacing:1px}.glabel{fill:#f1f6ff;font-size:20px;font-weight:800;letter-spacing:1.4px}.route{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .2s;filter:drop-shadow(0 0 4px currentColor)}.route.on{opacity:1}.r147{stroke:var(--blue);color:var(--blue)}.r197{stroke:var(--teal);color:var(--teal)}.r1733{stroke:var(--purple);color:var(--purple)}.rwell{stroke:var(--water);color:var(--water);stroke-dasharray:10 7}.rn2{stroke:var(--n2);color:var(--n2);stroke-dasharray:11 7}.rcomp{stroke:var(--air);color:var(--air);stroke-dasharray:3 6}
+.node{opacity:.22;transition:opacity .2s}.node.on{opacity:1}.node rect{stroke-width:2;rx:9}.node text{pointer-events:none;text-anchor:middle}.n147 rect{fill:#123d70;stroke:var(--blue)}.n197 rect{fill:#104d4a;stroke:var(--teal)}.n1733 rect{fill:#45296d;stroke:var(--purple)}.nwell rect{fill:#124c70;stroke:var(--water)}.nn2 rect{fill:#633914;stroke:var(--n2)}.ncomp rect{fill:#14502f;stroke:var(--air)}.source{fill:#f2f7ff;font-size:12px;font-weight:800}.mach{fill:#f0f6ff;font-size:13px;font-weight:700}.sub{fill:#a9bfdc;font-size:10px}
+.side h2{font-size:15px;margin:0 0 5px}.muted{font-size:11px;color:var(--muted);margin:0 0 12px}.info{background:#091a32;border:1px solid #2a466b;border-radius:12px;padding:12px;margin-bottom:10px}.info b{font-size:12px;display:block;margin-bottom:6px}.info p,.info li{font-size:11px;color:#bfd0e7;line-height:1.6}.info p{margin:0}.info ul{margin:0;padding-left:17px}.state{display:inline-block;padding:4px 8px;border-radius:20px;background:#293c59;color:#d6e5f8;font-size:10px;font-weight:800}.state.on{background:#174d37;color:#8ff0b9}.legend{display:flex;gap:13px;flex-wrap:wrap;color:var(--muted);font-size:11px;padding:12px 2px 0}.legend i{display:inline-block;width:20px;height:4px;border-radius:3px;margin-right:5px;vertical-align:middle}.foot{font-size:10px;color:#8da5c5;line-height:1.6;margin-top:10px}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.side h2,.side>.muted,.foot{grid-column:1/-1}}@media(max-width:600px){body{padding:9px}.side{display:block}.card{padding:9px}.cardhead{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><div class="wrap">
+<header><div><h1>KOBE UTILITY MAP · GEDUNG 6</h1><p>Informasi dan distribusi utilitas khusus Gedung 6</p></div><span class="pill">GD6 ONLY · INTERACTIVE PREVIEW</span></header>
+<section class="master"><div><strong>Kontrol utama — Aktivasi Utilitas Gedung 6</strong><small>Aktifkan GD6 terlebih dahulu. Filter yang bukan bagian dari GD6 tetap nonaktif.</small></div><button id="masterToggle">Aktifkan Utilitas GD6</button></section>
+<nav class="filters" aria-label="Filter utilitas">
+<div class="group"><span class="group-label">METER LISTRIK</span><button data-k="147" disabled>147 kVA</button><button data-k="197" disabled>197 kVA</button><button data-k="1733" disabled>1733 kVA</button></div>
+<div class="group"><span class="group-label">SUMBER AIR</span><button data-k="well6" disabled>Well 6 · GD6</button></div>
+<div class="group"><span class="group-label">NITROGEN</span><button data-k="n2gd6" disabled>N2 GD6</button></div>
+<div class="group"><span class="group-label">COMPRESSED AIR</span><button data-k="comp6" disabled>Comp 6 · GD6</button></div>
+</nav>
+<div class="grid"><section class="card"><div class="cardhead"><b>ZOOM DETAIL — GEDUNG 6</b><span id="mapState">Utilitas GD6 nonaktif</span></div>
+<div class="viewport"><svg viewBox="0 0 1100 650" role="img" aria-label="Peta distribusi utilitas khusus Gedung 6">
+<defs><marker id="a147" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#3998ff"/></marker><marker id="a197" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#21c6b2"/></marker><marker id="a1733" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#b16cff"/></marker><marker id="aw" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#39baff"/></marker><marker id="an" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#ff963e"/></marker><marker id="ac" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#36d477"/></marker></defs>
+<rect class="build" x="25" y="25" width="1050" height="600" rx="18"/><text class="glabel" x="55" y="65">GEDUNG 6 · DISTRIBUSI UTILITAS</text>
+<rect class="zone" x="55" y="100" width="220" height="485" rx="12"/><text class="zlabel" x="75" y="128">SUMBER UTILITAS</text>
+<rect class="zone" x="305" y="100" width="490" height="485" rx="12"/><text class="zlabel" x="325" y="128">PRODUKSI &amp; PACKING</text>
+<rect class="zone" x="825" y="100" width="220" height="485" rx="12"/><text class="zlabel" x="845" y="128">PENDUKUNG</text>
+<!-- electricity distribution -->
+<!-- 147 kVA: lighting, exhaust fan, and Cingfong -->
+<path class="route r147" data-g="147" d="M235 190 H255 V175 H870"/>
+<path class="route r147" data-g="147" d="M255 175 V265 H870"/>
+<path class="route r147" data-g="147" d="M255 234 H350 V234 H370"/>
+<!-- 197 kVA: Boato, Baopack, Fryer, and Compressor GD6 -->
+<path class="route r197" data-g="197" d="M235 280 H300 V234 H560"/>
+<path class="route r197" data-g="197" d="M300 280 V324 H370"/>
+<path class="route r197" data-g="197" d="M300 324 H560"/>
+<path class="route r197" data-g="197" d="M235 280 H250 V514 H235"/>
+<!-- 1733 kVA: Extruder, Oven, and N2 GD6 equipment -->
+<path class="route r1733" data-g="1733" d="M235 370 H265 V459 H370"/>
+<path class="route r1733" data-g="1733" d="M265 459 H560"/>
+<path class="route r1733" data-g="1733" d="M265 370 H250 V565 H235"/>
+<!-- Well 6 to Extruder -->
+<path class="route rwell" data-g="well6" d="M235 454 H285 V510 H345 V459 H370"/>
+<!-- N2 GD6: separate utility source to Baopack and Cingfong -->
+<path class="route rn2" data-g="n2gd6" d="M235 565 H325 V234 H370"/>
+<path class="route rn2" data-g="n2gd6" d="M325 324 H370"/>
+<!-- Compressor GD6 to Oven -->
+<path class="route rcomp" data-g="comp6" d="M235 514 H290 V545 H535 V459 H560"/>
+<!-- sources -->
+<g class="node n147" data-g="147"><rect x="95" y="165" width="140" height="50"/><text class="source" x="165" y="195">147 kVA</text></g>
+<g class="node n197" data-g="197"><rect x="95" y="255" width="140" height="50"/><text class="source" x="165" y="285">197 kVA</text></g>
+<g class="node n1733" data-g="1733"><rect x="95" y="345" width="140" height="50"/><text class="source" x="165" y="375">1733 kVA</text></g>
+<g class="node nwell" data-g="well6"><rect x="95" y="430" width="140" height="48"/><text class="source" x="165" y="459">WELL 6</text></g>
+<g class="node ncomp n197" data-g="comp6,197"><rect x="95" y="490" width="140" height="48"/><text class="source" x="165" y="519">COMP GD6</text></g>
+<g class="node nn2 n1733" data-g="n2gd6,1733"><rect x="95" y="545" width="140" height="40"/><text class="source" x="165" y="570">N2 GD6</text></g>
+<!-- orderly production and preparation area -->
+<rect class="zone" x="335" y="150" width="420" height="180" rx="10"/><text class="zlabel" x="355" y="175">PACKING &amp; PREPARATION</text>
+<g class="node n147 nn2" data-g="147,n2gd6"><rect x="370" y="205" width="155" height="58"/><text class="mach" x="447" y="230">Cingfong</text><text class="sub" x="447" y="249">147 kVA + N2 GD6</text></g>
+<g class="node n197" data-g="197"><rect x="560" y="205" width="155" height="58"/><text class="mach" x="637" y="230">Boato</text><text class="sub" x="637" y="249">197 kVA</text></g>
+<g class="node n197 nn2" data-g="197,n2gd6"><rect x="370" y="295" width="155" height="58"/><text class="mach" x="447" y="320">Baopack</text><text class="sub" x="447" y="339">197 kVA + N2 GD6</text></g>
+<g class="node n197" data-g="197"><rect x="560" y="295" width="155" height="58"/><text class="mach" x="637" y="320">Fryer</text><text class="sub" x="637" y="339">197 kVA</text></g>
+<rect class="zone" x="335" y="385" width="420" height="180" rx="10"/><text class="zlabel" x="355" y="410">PROSES PRODUKSI</text>
+<g class="node n1733 nwell" data-g="1733,well6"><rect x="370" y="430" width="155" height="58"/><text class="mach" x="447" y="455">Extruder</text><text class="sub" x="447" y="474">1733 kVA + Well 6</text></g>
+<g class="node n1733 ncomp" data-g="1733,comp6"><rect x="560" y="430" width="155" height="58"/><text class="mach" x="637" y="455">Oven</text><text class="sub" x="637" y="474">1733 kVA + Comp 6</text></g>
+<!-- supporting -->
+<g class="node n147" data-g="147"><rect x="870" y="145" width="145" height="58"/><text class="mach" x="942" y="170">Lighting GD6</text><text class="sub" x="942" y="189">147 kVA</text></g>
+<g class="node n147" data-g="147"><rect x="870" y="235" width="145" height="58"/><text class="mach" x="942" y="260">Exhaust Fan</text><text class="sub" x="942" y="279">147 kVA</text></g>
+
+</svg></div>
+<div class="legend"><span><i style="background:var(--blue)"></i>147 kVA</span><span><i style="background:var(--teal)"></i>197 kVA</span><span><i style="background:var(--purple)"></i>1733 kVA</span><span><i style="background:var(--water)"></i>Well 6 / Air</span><span><i style="background:var(--n2)"></i>N2 GD6</span><span><i style="background:var(--air)"></i>Compressor GD6</span></div>
+</section>
+<aside class="card side"><h2 id="infoTitle">Utilitas GD6 dalam kondisi nonaktif</h2><p class="muted" id="infoSub">Aktifkan kontrol utama untuk menyalakan layer utilitas Gedung 6.</p>
+<div class="info"><b>Distribusi listrik — Gedung 6</b><ul><li>147 kVA → Lighting GD6, Exhaust Fan GD6, dan Cingfong</li><li>197 kVA → Fryer, Baopack, Boato, dan Compressor GD6</li><li>1733 kVA → Extruder, Oven, dan N2 GD6</li></ul></div>
+<div class="info"><b>Distribusi utilitas — Gedung 6</b><ul><li>Well 6 → Extruder</li><li>N2 GD6 → Baopack dan Cingfong</li><li>Compressor GD6 → Oven</li></ul></div>
+<div class="info"><b>Cakupan peta</b><p>Peta ini khusus Gedung 6. Satu equipment dapat menerima beberapa sumber: Extruder menerima 1733 kVA dan Well 6; Cingfong menerima 147 kVA dan N2 GD6; Baopack menerima 197 kVA dan N2 GD6; Compressor GD6 menerima suplai listrik 197 kVA; N2 GD6 menerima suplai listrik 1733 kVA; Oven menerima 1733 kVA dan compressed air dari Compressor GD6.</p></div>
+<span id="status" class="state">GD6 OFF</span>
+<p class="foot">Garis merupakan rancangan skematik untuk preview. Rute fisik Well 6, N2 GD6, dan compressed air tetap perlu dicocokkan dengan kondisi lapangan.</p></aside></div>
+</div>
+<script>
+const master=document.getElementById('masterToggle'), buttons=[...document.querySelectorAll('.filters button[data-k]')], groups=['147','197','1733','well6','n2gd6','comp6'];
+let enabled=false,selected=new Set();
+const names={147:'Meter 147 kVA',197:'Meter 197 kVA',1733:'Meter 1733 kVA',well6:'Well 6 · GD6',n2gd6:'N2 GD6',comp6:'Compressor GD6'};
+function render(){buttons.forEach(b=>{b.disabled=!enabled;b.classList.toggle('active',enabled&&selected.has(b.dataset.k))});document.querySelectorAll('.route,.node').forEach(el=>{const keys=(el.dataset.g||'').split(',');el.classList.toggle('on',enabled&&keys.some(k=>selected.has(k)))});document.getElementById('mapState').textContent=enabled?(selected.size?`${selected.size} layer utilitas aktif`:'GD6 aktif · pilih layer utilitas'):'Utilitas GD6 nonaktif';document.getElementById('status').textContent=enabled?'GD6 ON':'GD6 OFF';document.getElementById('status').classList.toggle('on',enabled);document.getElementById('infoTitle').textContent=enabled?'Utilitas GD6 siap dipilih':'Utilitas GD6 dalam kondisi nonaktif';document.getElementById('infoSub').textContent=enabled?'Pilih satu atau beberapa sumber utilitas. Mesin dengan dua sumber akan tetap tersorot saat salah satu sumber dipilih.':'Aktifkan kontrol utama untuk menghidupkan filter utilitas GD6.';master.classList.toggle('on',enabled);master.textContent=enabled?'Nonaktifkan Utilitas GD6':'Aktifkan Utilitas GD6';}
+master.addEventListener('click',()=>{enabled=!enabled;selected.clear();render()});
+buttons.forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.k;if(!enabled)return;if(selected.has(k))selected.delete(k);else selected.add(k);render()}));
+render();
+</script></body></html>
