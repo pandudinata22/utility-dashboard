@@ -60,14 +60,22 @@ const fmt = value => {
 const timestamp = row => row.waktu_submit || `${row.tanggal || ''}T${row.jam || '00:00:00'}`;
 
 function equipmentOf(row) {
-  const value = String(row.unit || '').trim();
-  const compact = value.replace(/[_-]/g, ' ');
-  for (const item of EQUIPMENT) {
-    if (item.aliases.some(pattern => pattern.test(compact))) return item.id;
+  // Format aktual database:
+  // N2 Generator 01 GD.4 -> GD4 Line 1
+  // N2 Generator 02 GD.4 -> GD4 Line 2
+  // N2 Generator 01 GD.6 -> GD6 Line 1
+  // N2 Generator 02 GD.6 -> GD6 Line 2
+  const value = String(row.unit || '').trim().toUpperCase();
+  const siteMatch = value.match(/GD\s*\.?\s*([46])/i);
+  const generatorMatch = value.match(/GENERATOR\s*0?([12])/i);
+  if (siteMatch && generatorMatch) {
+    return `GD${siteMatch[1]}_L${generatorMatch[1]}`;
   }
-  // Support common alternate formats, e.g. "GD4 L1", "N2 GD6 Line 2".
-  const gd = compact.match(/GD\s*([46])/i)?.[1];
-  const line = compact.match(/(?:LINE|L)\s*([12])/i)?.[1];
+
+  // Fallback untuk format alternatif, misalnya "GD4 L1" atau "N2 GD6 Line 2".
+  const compact = value.replace(/[_-]/g, ' ');
+  const gd = compact.match(/GD\s*\.?\s*([46])/i)?.[1];
+  const line = compact.match(/(?:LINE|L)\s*0?([12])/i)?.[1];
   if (gd && line) return `GD${gd}_L${line}`;
   return null;
 }
