@@ -11,6 +11,7 @@ import { refresh_gas } from './modules/gas.js';
 import { refresh_water } from './modules/water.js';
 import { refresh_cleanliness } from './modules/cleanliness.js';
 import { refreshDataInput } from './modules/data-input.js';
+import { refreshDataExplorer } from './modules/data-explorer.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -27,7 +28,8 @@ const refreshers = {
   gas: refresh_gas,
   air: refresh_water,
   kebersihan: refresh_cleanliness,
-  input: refreshDataInput
+  input: refreshDataInput,
+  explorer: refreshDataExplorer
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
