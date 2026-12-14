@@ -170,7 +170,7 @@ function renderShell() {
   root.innerHTML = `
     <style>
       .n2-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
-      .n2-card,.n2-panel{background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;padding:16px;min-width:0}
+      .n2-card,.n2-panel{box-sizing:border-box;max-width:100%;background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;padding:16px;min-width:0}
       .n2-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}
       .n2-card-head h3{font-size:15px;margin:0}
       .n2-overall{font-size:11px;font-weight:700;padding:5px 9px;border-radius:20px}
@@ -187,11 +187,28 @@ function renderShell() {
       .n2-filter label{font-size:12px;color:var(--muted,#64748b);font-weight:600}
       .n2-filter select{padding:10px 12px;border:1px solid var(--border,#dbe1e8);border-radius:9px;background:var(--card,#fff);color:inherit;font:inherit}
       .n2-chart{height:350px;position:relative;width:100%}.n2-chart canvas{width:100%!important;height:100%!important}
-      .n2-table-wrap{overflow:auto}
-      .n2-table{width:100%;border-collapse:collapse;font-size:12px;min-width:620px}
-      .n2-table th,.n2-table td{text-align:left;padding:10px 9px;border-bottom:1px solid var(--border,#e2e8f0);white-space:nowrap}
-      .n2-table th{color:var(--muted,#64748b);font-weight:700;background:var(--surface,#f8fafc)}
-      .n2-table td:nth-child(2){font-weight:700}
+      /* Threshold cards: tighter spacing so all three columns fit without horizontal scrolling */
+      #n2ThresholdCards{gap:8px;margin-top:10px;width:100%;max-width:100%}
+      #n2ThresholdCards>.n2-card{padding:8px;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+      #n2ThresholdCards .n2-card-head{gap:6px;margin-bottom:6px;align-items:flex-start;flex-wrap:wrap}
+      #n2ThresholdCards .n2-card-head h3{font-size:12px;white-space:normal;line-height:1.25}
+      #n2ThresholdCards .n2-card-head .n2-muted{font-size:9px;text-align:left;white-space:normal}
+      .n2-table-wrap{width:100%;max-width:100%;overflow:hidden}
+      .n2-table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;min-width:0}
+      .n2-table th,.n2-table td{text-align:left;padding:6px 3px;border-bottom:1px solid var(--border,#e2e8f0);white-space:normal;overflow-wrap:anywhere;word-break:normal;box-sizing:border-box}
+      .n2-table th{color:var(--muted,#64748b);font-weight:700;background:var(--surface,#f8fafc);font-size:9px}
+      .n2-table th:nth-child(1),.n2-table td:nth-child(1){width:40%;padding-right:2px}
+      .n2-table th:nth-child(2),.n2-table td:nth-child(2){width:30%;padding-left:2px;padding-right:2px}
+      .n2-table th:nth-child(3),.n2-table td:nth-child(3){width:30%;padding-left:2px}
+      .n2-table td:nth-child(2){font-weight:700;font-size:9px}
+      #n2ThresholdCards .n2-status{font-size:9px;padding:3px 5px;white-space:normal;display:inline-block;line-height:1.15}
+      #n2ThresholdCards .n2-card, #n2ThresholdCards *{min-width:0}
+      @media(max-width:600px){
+        #n2ThresholdCards{grid-template-columns:minmax(0,1fr)!important;gap:8px}
+        #n2ThresholdCards .n2-table th:nth-child(1),#n2ThresholdCards .n2-table td:nth-child(1){width:42%}
+        #n2ThresholdCards .n2-table th:nth-child(2),#n2ThresholdCards .n2-table td:nth-child(2){width:29%}
+        #n2ThresholdCards .n2-table th:nth-child(3),#n2ThresholdCards .n2-table td:nth-child(3){width:29%}
+      }
       .n2-section-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
       .n2-section-title h3{margin:0;font-size:16px}
       .n2-muted{color:var(--muted,#64748b);font-size:12px}
@@ -323,7 +340,7 @@ function drawThresholdCards() {
     return `<article class="n2-card">
       <div class="n2-card-head"><h3>${equipment.label}</h3><span class="n2-muted">${esc(time)}</span></div>
       <div class="n2-table-wrap"><table class="n2-table">
-        <thead><tr><th>Parameter</th><th>Nilai Terakhir</th><th>Status</th></tr></thead>
+        <thead><tr><th>Parameter</th><th>Nilai</th><th>Status</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>
     </article>`;
