@@ -26,9 +26,14 @@ const stamp = r => r.waktu_submit || `${r.tanggal || ''}T${r.jam || '00:00:00'}`
 const dateOf = r => new Date(stamp(r));
 
 function equipmentOf(row) {
-  const s = String(row.unit || '').toLowerCase().replace(',', '.');
-  if (/2\s*\.?\s*5\s*(ton|t)\b/.test(s) || /2\s*\.?\s*5/.test(s) || /2_5/.test(s)) return '2_5T';
-  if (/\b2\s*(ton|t)\b/.test(s) || /boiler\s*2\b/.test(s) || /2\s*ton/.test(s)) return '2T';
+  const s = String(row.unit || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+  // Nama unit di Supabase dipetakan ke label tampilan dashboard:
+  // Boiler 1 = Boiler 2T, Boiler 2 = Boiler 2.5T.
+  if (/^boiler\\s*1$/.test(s) || /boiler\\s*1\\b/.test(s)) return '2T';
+  if (/^boiler\\s*2$/.test(s) || /boiler\\s*2\\b/.test(s)) return '2_5T';
+  // Tetap dukung penamaan kapasitas jika kelak nama unit di database diubah.
+  if (/2\\s*\\.?\\s*5\\s*(ton|t)\\b/.test(s) || /2\\s*\\.?\\s*5/.test(s) || /2_5/.test(s)) return '2_5T';
+  if (/\\b2\\s*(ton|t)\\b/.test(s) || /2\\s*ton/.test(s)) return '2T';
   return null;
 }
 function recordsFor(id) { return rows.filter(r => equipmentOf(r) === id).sort((a,b)=>dateOf(a)-dateOf(b)); }
