@@ -119,9 +119,9 @@ function renderShell(){
  .wtp-pill{display:inline-block;border-radius:20px;padding:3px 7px;font-size:10px;font-weight:700;background:#e2e8f0;color:#475569}
  .wtp-pill.normal{background:#dcfce7;color:#166534}.wtp-pill.warning{background:#fef3c7;color:#92400e}.wtp-pill.critical{background:#fee2e2;color:#991b1b}
  .wtp-threshold{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
- .wtp-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px}.wtp-table th,.wtp-table td{padding:7px 5px;border-bottom:1px solid var(--border,#e2e8f0);text-align:left;overflow-wrap:anywhere}
+ .wtp-update-meta{font-size:10px;color:var(--muted,#64748b);text-align:right;white-space:nowrap}.wtp-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px}.wtp-table th,.wtp-table td{padding:7px 5px;border-bottom:1px solid var(--border,#e2e8f0);text-align:left;overflow-wrap:anywhere}
  .wtp-table th{font-size:10px;color:var(--muted,#64748b);background:var(--surface,#f8fafc)}
- .wtp-table th:nth-child(1){width:44%}.wtp-table th:nth-child(2){width:27%}.wtp-table th:nth-child(3){width:29%}
+ .wtp-table th:nth-child(1){width:29%}.wtp-table th:nth-child(2){width:17%}.wtp-table th:nth-child(3){width:32%}.wtp-table th:nth-child(4){width:22%}
  .wtp-op-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
  .wtp-op-box{padding:10px;border:1px solid var(--border,#e2e8f0);border-radius:9px;font-size:12px}
  .wtp-check-note{font-size:11px;color:var(--muted,#64748b);padding:8px 10px;background:var(--surface,#f8fafc);border-radius:8px;margin:8px 0}
@@ -133,7 +133,7 @@ function renderShell(){
  <section class="wtp-section"><div class="panel-head"><div><h3>Parameter Trend</h3><p>Tren satu sistem WTP berdasarkan periode dan kategori.</p></div></div><div class="wtp-toolbar"><label>Kategori<select id="wtpCategory">${NUMERIC_GROUPS.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}</select></label><label>Parameter<select id="wtpField"></select></label></div><div class="wtp-chart"><canvas id="wtpTrend"></canvas><div class="chart-empty" id="wtpTrendEmpty">Belum ada data tren pada periode ini.</div></div></section>
  <section class="wtp-section"><div class="panel-head"><div><h3>Perbandingan Waktu Operasional</h3><p>Durasi berdasarkan perubahan status WTP Running dan Not Running.</p></div></div><div class="wtp-chart"><canvas id="wtpOperation"></canvas><div class="chart-empty" id="wtpOperationEmpty">Belum ada data status operasional.</div></div><div class="wtp-op-summary" id="wtpOperationSummary"></div></section>
  <section class="wtp-section"><div class="panel-head"><div><h3>Operational Indicator</h3><p>Aktivitas terakhir, tanggal, shift, PIC, dan kondisi proses.</p></div></div><div id="wtpLatestUpdate" class="wtp-check-note"></div><div class="wtp-textgrid" id="wtpIndicators"></div></section>
- <section class="wtp-section"><div class="panel-head"><div><h3>Equipment Threshold & Condition</h3><p>Status parameter numerik berdasarkan data terakhir yang memiliki nilai dan master_batas.</p></div></div><div class="wtp-threshold" id="wtpThreshold"></div></section>`;
+ <section class="wtp-section"><div class="panel-head"><div><h3>Equipment Threshold & Condition</h3><p>Status parameter numerik berdasarkan data terakhir yang memiliki nilai dan master_batas.</p></div><div id="wtpThresholdUpdate" class="wtp-update-meta"></div></div><div class="wtp-threshold" id="wtpThreshold"></div></section>`;
  document.getElementById('wtpCategory').value=selectedGroup;
  populateFieldSelect();
  document.getElementById('wtpCategory').onchange=e=>{selectedGroup=e.target.value;populateFieldSelect();drawTrend()};
@@ -221,6 +221,13 @@ function renderIndicators(){
 }
 function renderThreshold(){
  const el=document.getElementById('wtpThreshold');
+ const updateEl=document.getElementById('wtpThresholdUpdate');
+ const latestRecord=rows[0]||null;
+ if(updateEl){
+  updateEl.textContent=latestRecord
+   ? `Update data terakhir: ${fmtDateTime(latestRecord)} · Shift ${latestRecord.shift??'—'} · PIC ${latestRecord.pic||'—'}`
+   : 'Belum ada update data';
+ }
  el.innerHTML=NUMERIC_GROUPS.map(g=>`<article class="wtp-group"><h4>${g.label}</h4><div style="overflow:hidden"><table class="wtp-table"><thead><tr><th>Parameter</th><th>Nilai</th><th>Status</th></tr></thead><tbody>${g.fields.map(([f,n,u])=>{
   const rec=latestValue(f),v=rec?.[f],s=evaluate(f,v);
   return `<tr><td>${esc(n)}</td><td>${v==null?'—':`${num(v)} ${esc(u)}`}</td><td><span class="wtp-pill ${statusClass(s)}">${statusLabel(s)}</span></td></tr>`;
