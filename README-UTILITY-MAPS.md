@@ -1,15 +1,18 @@
-# KOBE Utility Monitoring System — Utility Maps
+# KOBE Utility Maps — GD6
 
-## Perubahan
-- Menambahkan halaman `Utility Maps` pada grup sidebar `ROADMAP UTILITY`.
-- Menambahkan modul `assets/js/modules/utility-maps.js`.
-- Menambahkan raster denah dari `Layout Utility.pdf` ke `assets/img/utility-layout.png`.
-- Menambahkan gaya halaman Utility Maps di akhir `assets/css/style.css`.
-- Mendaftarkan halaman di `assets/js/app.js` dan metadata di `assets/js/core/navigation.js`.
-- Filter periode disembunyikan khusus pada halaman Utility Maps.
+## Integrasi dashboard
+- Halaman `ROADMAP UTILITY → Utility Maps` menampilkan peta interaktif Gedung 6.
+- Tampilan peta disimpan pada `assets/utility-maps/gd6.html` dan dimuat melalui iframe lokal dari `assets/js/modules/utility-maps.js`.
+- Filter utama harus mengaktifkan Utilitas GD6 terlebih dahulu. Setelah aktif, pengguna dapat memilih meter 147/197/1733 kVA, Well 6, N2 GD6, dan Compressor GD6.
+- Equipment multi-source dapat tersorot oleh lebih dari satu filter.
 
-## Catatan akurasi
-Peta memakai `Layout Utility.pdf` halaman 1 sebagai latar denah. Marker dan garis sorotan merupakan rancangan interaktif awal, bukan data as-built berskala. DWG master plan belum dipakai sebagai geometri final. Lokasi compressor/nitrogen per unit dan daftar feeder listrik per mesin harus diverifikasi dengan DWG/as-built dan pembagian panel yang benar sebelum dijadikan acuan pekerjaan lapangan.
+## File yang berubah
+- `assets/js/modules/utility-maps.js` — mengganti halaman direktori gedung menjadi embed peta GD6.
+- `assets/js/core/navigation.js` — memperbarui deskripsi halaman Utility Maps.
+- `assets/utility-maps/gd6.html` — file peta interaktif GD6.
 
-## File konfigurasi
-`assets/js/config/supabase-config.js` tidak diubah. Tidak ada perubahan database atau koneksi Supabase.
+## Batasan akurasi
+Jalur pada peta adalah skema distribusi berdasarkan alokasi yang disepakati dalam proses desain. Verifikasi jalur fisik, titik sambung, dan kondisi as-built tetap diperlukan sebelum dipakai sebagai instruksi pekerjaan lapangan.
+
+## Supabase
+Tidak ada perubahan koneksi, konfigurasi, tabel, atau data Supabase. Modul monitoring lain tidak diubah.
