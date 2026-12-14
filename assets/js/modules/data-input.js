@@ -88,16 +88,18 @@ export async function refreshDataInput() {
   root.innerHTML = `
     <style>
       .di-form-shell{padding:26px!important;border:1px solid #e5eaf2;box-shadow:0 12px 34px rgba(15,23,42,.06);border-radius:18px}
-      .di-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
-      .di-field{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:650;color:#344256}
-      .di-field input,.di-field select{width:100%;min-height:44px;padding:10px 13px;border:1px solid #d9e1ec;border-radius:11px;background:#fff;color:#172033;font:inherit;transition:border-color .15s,box-shadow .15s}
+      .di-form-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:18px;row-gap:18px;align-items:start}
+      .di-field{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:13px;font-weight:650;color:#344256}
+      .di-field-label{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-height:20px;line-height:1.35}
+      .di-field input,.di-field select{box-sizing:border-box;width:100%;height:48px;min-height:48px;padding:10px 13px;border:1px solid #d9e1ec;border-radius:11px;background:#fff;color:#172033;font:inherit;transition:border-color .15s,box-shadow .15s}
       .di-field input:focus,.di-field select:focus{outline:none;border-color:#3478d4;box-shadow:0 0 0 3px rgba(52,120,212,.13)}
       .di-field input[readonly]{background:#f1f5f9;color:#475569;cursor:not-allowed}
-      .di-unit{font-weight:500;color:#718096}
-      .di-help{font-size:11px;color:#718096;font-weight:450}
+      .di-unit{font-size:12px;font-weight:500;color:#718096;white-space:nowrap}
       .di-status{padding:10px 13px;background:#f4f7fb;border-radius:10px;color:#53647a;font-size:13px}
       .di-actions .btn-primary{min-height:42px;padding:0 20px;border-radius:10px}
-      @media(max-width:640px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}
+      @media(max-width:1200px){.di-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @media(max-width:760px){.di-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+      @media(max-width:480px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}.di-form-grid{grid-template-columns:1fr}}
     </style>
     <section class="card panel di-form-shell">
       <div class="panel-head"><div><h3>Form Input Monitoring Utility</h3><p>Form mengikuti kolom pada tabel database masing-masing kategori equipment.</p></div></div>
@@ -173,7 +175,7 @@ export async function refreshDataInput() {
           }
           control=`<input name="${field}" type="number" step="any" required${min}>`;
         }
-        return `<label class="di-field">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}${control}</label>`;
+        return `<label class="di-field"><span class="di-field-label">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}</span>${control}</label>`;
       }).join('');
       updateAutoTime();
       if (clockTimer) clearInterval(clockTimer);
