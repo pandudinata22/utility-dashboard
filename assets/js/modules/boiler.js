@@ -1,30 +1,190 @@
 import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
-const CFG = {"table": "boiler", "title": "BOILER", "desc": "Monitoring steam pressure, temperatur, chemical, blowdown, dan steam output.", "params": [["steam_pressure_mpa", "Steam Pressure", "MPa"], ["flue_gas_c", "Flue Gas Temperature", "°C"], ["feed_water_c", "Feed Water Temperature", "°C"], ["scale_monitor_c", "Scale Monitor Temperature", "°C"], ["header_pressure_kgcm2", "Header Pressure", "kg/cm²"], ["gas_pressure_mpa", "Gas Pressure", "MPa"], ["steam_output_ton", "Steam Output", "ton"]], "texts": [["status", "Status"], ["unit", "Unit"], ["cleaning_strainer", "Cleaning Strainer"], ["chemical", "Chemical"], ["blowdown", "Blowdown"]], "group": "unit"};
-let rows = [], limits = [], period = {}, trendChart = null, inspectionChart = null;
-let trendField = CFG.params[0]?.[0] || '', trendGroup = 'ALL';
-const fmt = v => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function rule(field) { return limits.find(x => x.modul === CFG.table && x.field === field); }
-function status(field, value) { const r = rule(field); if (value == null || !r) return 'unknown'; const n = Number(value), d = String(r.arah_alarm || '').toUpperCase(); if (!Number.isFinite(n)) return 'unknown'; if (d === 'HIGH') return n > Number(r.crit_threshold) ? 'critical' : n > Number(r.warn_threshold) ? 'warning' : 'normal'; if (d === 'LOW') return n < Number(r.crit_threshold) ? 'critical' : n < Number(r.warn_threshold) ? 'warning' : 'normal'; if (d === 'RANGE') { let x=r.range_threshold; if(typeof x==='string'){try{x=JSON.parse(x)}catch{return 'unknown'}} if(!x)return 'unknown'; return n<Number(x.crit_low)||n>Number(x.crit_high)?'critical':n<Number(x.warn_low)||n>Number(x.warn_high)?'warning':'normal'; } return 'unknown'; }
-const statusText = s => ({normal:'Normal',warning:'Warning',critical:'Critical',unknown:'Belum ada batas'}[s] || s);
-function render() {
- const pv=document.getElementById('pageView');
- pv.innerHTML=`<style>
- .um-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}.um-kpi,.um-panel{background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:13px;padding:16px}.um-kpi small{display:block;color:var(--muted,#64748b);margin-bottom:8px}.um-kpi strong{font-size:24px}.um-pill{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;background:#e2e8f0}.um-pill.normal{background:#dcfce7;color:#166534}.um-pill.warning{background:#fef3c7;color:#92400e}.um-pill.critical{background:#fee2e2;color:#991b1b}.um-toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.um-toolbar label{display:flex;flex-direction:column;gap:5px;font-size:12px;min-width:180px}.um-toolbar select{padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:inherit}.um-chart{height:320px;position:relative}.um-chart canvas{width:100%!important;height:100%!important}.um-textgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.um-text{padding:12px;border:1px solid var(--border);border-radius:9px}.um-text b{display:block;font-size:12px;margin-bottom:6px}@media(max-width:640px){.um-chart{height:260px}}
- </style>
- <div class="section-head"><div><h2>${CFG.title}</h2><p>${CFG.desc}</p></div><span class="tag">LIVE MONITORING</span></div>
- <section class="um-grid" id="umKpis"></section>
- <section class="um-panel"><h3>Parameter Trend</h3><div class="um-toolbar"><label>Parameter<select id="umField">${CFG.params.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></label>${CFG.group ? `<label>Unit<select id="umGroup"><option value="ALL">Semua</option></select></label>` : ''}</div><div class="um-chart"><canvas id="umTrend"></canvas><div class="chart-empty" id="umTrendEmpty">Belum ada data historis.</div></div></section>
- <section class="um-panel" style="margin-top:14px"><h3>Operational Condition</h3><div class="um-textgrid" id="umTexts"></div><div class="um-toolbar"><label>Indikator<select id="umInspect">${CFG.texts.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></label></div><div class="um-chart"><canvas id="umInspectChart"></canvas><div class="chart-empty" id="umInspectEmpty">Belum ada data inspeksi.</div></div></section>
- <section class="um-panel" style="margin-top:14px"><h3>Data History</h3><div class="table-wrap"><table><thead id="umHead"></thead><tbody id="umBody"></tbody></table></div></section>`;
- document.getElementById('umField').value=trendField;
- document.getElementById('umField').onchange=e=>{trendField=e.target.value;drawTrend()};
- if(CFG.group){const sel=document.getElementById('umGroup');sel.innerHTML='<option value="ALL">Semua</option>'+[...new Set(rows.map(r=>r[CFG.group]).filter(Boolean))].map(v=>`<option>${esc(v)}</option>`).join('');sel.value=trendGroup;sel.onchange=e=>{trendGroup=e.target.value;drawTrend()};}
- drawKpis();drawTrend();drawTexts();drawHistory();
+
+const TABLE = 'boiler';
+const MODULE = 'boiler';
+const EQUIPMENT = [
+  { id: '2T', label: 'Boiler 2T', color: '#2563eb' },
+  { id: '2_5T', label: 'Boiler 2.5T', color: '#16a34a' }
+];
+const PARAMS = [
+  ['steam_pressure_mpa', 'Steam Pressure', 'MPa'],
+  ['flue_gas_c', 'Flue Gas Temperature', '°C'],
+  ['feed_water_c', 'Feed Water Temperature', '°C'],
+  ['scale_monitor_c', 'Scale Monitor Temperature', '°C'],
+  ['header_pressure_kgcm2', 'Header Pressure', 'kg/cm²'],
+  ['gas_pressure_mpa', 'Gas Pressure', 'MPa'],
+  ['steam_output_ton', 'Steam Output', 'ton']
+];
+const SUMMARY = PARAMS;
+const COLORS = ['#2563eb', '#16a34a'];
+let rows = [], limits = [], period = {};
+let trendField = 'steam_output_ton', trendUnit = 'ALL', trendChart = null, operationChart = null;
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => v == null || v === '' || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('id-ID',{maximumFractionDigits:2});
+const stamp = r => r.waktu_submit || `${r.tanggal || ''}T${r.jam || '00:00:00'}`;
+const dateOf = r => new Date(stamp(r));
+
+function equipmentOf(row) {
+  const s = String(row.unit || '').toLowerCase().replace(',', '.');
+  if (/2\s*\.?\s*5\s*(ton|t)\b/.test(s) || /2\s*\.?\s*5/.test(s) || /2_5/.test(s)) return '2_5T';
+  if (/\b2\s*(ton|t)\b/.test(s) || /boiler\s*2\b/.test(s) || /2\s*ton/.test(s)) return '2T';
+  return null;
 }
-function drawKpis(){const el=document.getElementById('umKpis');if(!rows.length){el.innerHTML='<div class="um-kpi">Belum ada data pada periode ini.</div>';return}el.innerHTML=CFG.params.map(([f,n,u])=>{const rec=rows.find(r=>r[f]!=null&&r[f]!=='');const v=rec?.[f];const s=status(f,v);return `<article class="um-kpi"><small>${esc(n)}</small><strong>${v==null?'—':fmt(v)} <span style="font-size:12px">${esc(u||'')}</span></strong><div style="margin-top:8px"><span class="um-pill ${s}">${statusText(s)}</span></div></article>`}).join('')}
-function drawTrend(){if(trendChart){trendChart.destroy();trendChart=null}const list=rows.filter(r=>(!CFG.group||trendGroup==='ALL'||String(r[CFG.group])===trendGroup)&&r[trendField]!=null).slice().reverse();const empty=document.getElementById('umTrendEmpty');if(!list.length||!window.Chart){empty.style.display='grid';return}empty.style.display='none';trendChart=new Chart(document.getElementById('umTrend'),{type:'line',data:{labels:list.map(r=>`${r.tanggal||''} ${String(r.jam||'').slice(0,5)}`),datasets:[{label:CFG.params.find(x=>x[0]===trendField)?.[1]||trendField,data:list.map(r=>Number(r[trendField])),borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,.12)',fill:true,tension:.25}]},options:{responsive:true,maintainAspectRatio:false}})}
-function drawTexts(){const r=rows[0]||{};document.getElementById('umTexts').innerHTML=CFG.texts.length?CFG.texts.map(([f,n])=>`<div class="um-text"><b>${esc(n)}</b>${esc(r[f]??'—')}</div>`).join(''):'<div class="um-text">Tidak ada indikator teks.</div>';const field=CFG.texts[0]?.[0];const sel=document.getElementById('umInspect');if(!field){sel.parentElement.style.display='none';document.getElementById('umInspectEmpty').style.display='grid';return}sel.value=field;sel.onchange=drawInspection;drawInspection()}
-function drawInspection(){if(inspectionChart){inspectionChart.destroy();inspectionChart=null}const field=document.getElementById('umInspect').value;const vals=rows.map(r=>String(r[field]??'').toLowerCase());const good=vals.filter(v=>/tidak ada|normal|baik|aman|ok|selesai|off/.test(v)).length;const bad=vals.filter(v=>/bocor|abnormal|alarm|error|rusak|belum|buruk|ada/.test(v)).length;const unknown=vals.length-good-bad;const empty=document.getElementById('umInspectEmpty');if(!rows.length||!window.Chart){empty.style.display='grid';return}empty.style.display='none';inspectionChart=new Chart(document.getElementById('umInspectChart'),{type:'bar',data:{labels:['Baik / Normal','Perlu Perhatian','Tidak Terklasifikasi'],datasets:[{data:[good,bad,unknown],backgroundColor:['#16a34a','#dc2626','#94a3b8']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}})}
-function drawHistory(){const fields=['waktu_submit','shift','pic',...CFG.params.map(x=>x[0]),...CFG.texts.map(x=>x[0])];document.getElementById('umHead').innerHTML='<tr>'+fields.map(f=>`<th>${esc(f.replaceAll('_',' ').toUpperCase())}</th>`).join('')+'</tr>';document.getElementById('umBody').innerHTML=rows.length?rows.map(r=>'<tr>'+fields.map(f=>`<td>${esc(r[f]??'—')}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${fields.length}" class="empty">Belum ada data.</td></tr>`}
-export async function refresh_boiler(getPeriod){try{period=typeof getPeriod==='function'?getPeriod():getPeriod||{};const db=getClient();let q=db.from(CFG.table).select('*').order('waktu_submit',{ascending:false}).limit(500);if(period.from)q=q.gte('tanggal',period.from);if(period.to)q=q.lte('tanggal',period.to);const [res,lim]=await Promise.all([q,fetchMasterLimits()]);if(res.error)throw res.error;rows=res.data||[];limits=lim||[];render()}catch(e){document.getElementById('pageView').innerHTML=`<section class="card panel"><h3>Gagal memuat ${CFG.title}</h3><p>${esc(e.message||e)}</p></section>`;console.error(e)}}
+function recordsFor(id) { return rows.filter(r => equipmentOf(r) === id).sort((a,b)=>dateOf(a)-dateOf(b)); }
+function latestFor(id) { return recordsFor(id).at(-1) || null; }
+function rule(field) { return limits.find(x => x.modul === MODULE && x.field === field) || null; }
+function parseRange(v) { if (typeof v === 'string') { try { v=JSON.parse(v); } catch { return null; } } return v && typeof v==='object' ? v : null; }
+function evaluate(value, r) {
+  if (value == null || value === '' || !r) return 'unconfigured';
+  const n=Number(value); if(!Number.isFinite(n)) return 'unconfigured';
+  const d=String(r.arah_alarm||'').toUpperCase();
+  if(d==='HIGH'||d==='LOW'){
+    const w=Number(r.warn_threshold), c=Number(r.crit_threshold);
+    if(r.warn_threshold==null || !Number.isFinite(w) || r.crit_threshold==null || !Number.isFinite(c)) return 'unconfigured';
+    if(d==='HIGH') return n>c?'critical':n>w?'warning':'normal';
+    return n<c?'critical':n<w?'warning':'normal';
+  }
+  if(d==='RANGE'){
+    const x=parseRange(r.range_threshold); if(!x)return 'unconfigured';
+    const vals=[x.crit_low,x.warn_low,x.warn_high,x.crit_high].map(Number);
+    if(!vals.every(Number.isFinite))return 'unconfigured';
+    return n<vals[0]||n>vals[3]?'critical':n<vals[1]||n>vals[2]?'warning':'normal';
+  }
+  return 'unconfigured';
+}
+const statusName = s => ({normal:'Normal',warning:'Warning',critical:'Critical',unconfigured:'Batas belum diatur'}[s]);
+const statusClass = s => `bl-${s}`;
+function overall(record) {
+  if(!record)return 'unconfigured';
+  const states=PARAMS.filter(([f])=>record[f]!=null).map(([f])=>evaluate(record[f],rule(f))).filter(s=>s!=='unconfigured');
+  return states.includes('critical')?'critical':states.includes('warning')?'warning':states.length?'normal':'unconfigured';
+}
+function periodBounds(p) {
+  const from=p?.from || p?.startDate || p?.start || '';
+  const to=p?.to || p?.endDate || p?.end || '';
+  return {from,to};
+}
+function renderShell(){
+ const root=document.getElementById('pageView');
+ root.innerHTML=`<style>
+ .bl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+ .bl-card,.bl-panel{box-sizing:border-box;min-width:0;max-width:100%;background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px;padding:14px}
+ .bl-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+ .bl-head h3{margin:0;font-size:14px}
+ .bl-muted{color:var(--muted,#64748b);font-size:11px}
+ .bl-badge{display:inline-block;border-radius:20px;padding:4px 8px;font-size:10px;font-weight:700}
+ .bl-normal{background:#dcfce7;color:#166534}.bl-warning{background:#fef3c7;color:#92400e}.bl-critical{background:#fee2e2;color:#991b1b}.bl-unconfigured{background:#e2e8f0;color:#475569}
+ .bl-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ .bl-metric{border-top:1px solid var(--border,#e2e8f0);padding-top:8px;min-width:0}
+ .bl-metric small{display:block;font-size:10px;color:var(--muted,#64748b);margin-bottom:4px}
+ .bl-metric strong{font-size:17px;white-space:nowrap}
+ .bl-metric em{font-style:normal;font-size:10px;color:var(--muted,#64748b);margin-left:2px}
+ .bl-toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+ .bl-filter{display:flex;flex-direction:column;gap:5px;min-width:170px}
+ .bl-filter label{font-size:11px;color:var(--muted,#64748b)}
+ .bl-filter select{padding:9px;border:1px solid var(--border,#dbe1e8);border-radius:8px;background:var(--card,#fff);color:inherit}
+ .bl-chart{height:300px;position:relative;width:100%}.bl-chart canvas{width:100%!important;height:100%!important}
+ .bl-threshold-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+ .bl-table-wrap{width:100%;overflow:hidden}
+ .bl-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px}
+ .bl-table th,.bl-table td{padding:7px 5px;text-align:left;border-bottom:1px solid var(--border,#e2e8f0);overflow-wrap:anywhere}
+ .bl-table th{font-size:10px;color:var(--muted,#64748b)}
+ .bl-table th:nth-child(1),.bl-table td:nth-child(1){width:43%}
+ .bl-table th:nth-child(2),.bl-table td:nth-child(2){width:29%}
+ .bl-table th:nth-child(3),.bl-table td:nth-child(3){width:28%}
+ .bl-op-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+ .bl-op-item{padding:10px;border:1px solid var(--border,#e2e8f0);border-radius:10px;background:var(--surface,#f8fafc)}
+ .bl-op-item b{font-size:12px;display:block;margin-bottom:4px}
+ @media(max-width:900px){.bl-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:600px){.bl-grid,.bl-threshold-grid{grid-template-columns:1fr}.bl-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.bl-chart{height:260px}.bl-card,.bl-panel{padding:10px}.bl-table{font-size:10px}.bl-table th,.bl-table td{padding:6px 3px}}
+ </style>
+ <div class="section-head"><div><h2>Boiler Monitoring</h2><p>Monitoring performa Boiler 2T dan Boiler 2.5T: steam output, tekanan, temperatur, dan kondisi operasional.</p></div><span class="tag">LIVE MONITORING</span></div>
+ <section class="bl-grid" id="blEquipmentCards"></section>
+ <section class="bl-panel"><div class="bl-head"><h3>Parameter Trend</h3><span class="bl-muted">Perbandingan dua boiler</span></div>
+ <div class="bl-toolbar"><div class="bl-filter"><label for="blTrendField">Parameter</label><select id="blTrendField">${PARAMS.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></div>
+ <div class="bl-filter"><label for="blTrendUnit">Equipment</label><select id="blTrendUnit"><option value="ALL">Semua Equipment</option>${EQUIPMENT.map(e=>`<option value="${e.id}">${e.label}</option>`).join('')}</select></div></div>
+ <div class="bl-chart"><canvas id="blTrendChart"></canvas><div class="chart-empty" id="blTrendEmpty">Belum ada data trend untuk filter ini.</div></div></section>
+ <section class="bl-panel" style="margin-top:14px"><div class="bl-head"><h3>Perbandingan Waktu Operasional</h3><span class="bl-muted">Estimasi RUNNING dan IDLE/OFF dari perubahan status monitoring</span></div>
+ <div class="bl-chart"><canvas id="blOperationChart"></canvas><div class="chart-empty" id="blOperationEmpty">Belum ada data status operasional.</div></div><div class="bl-op-summary" id="blOperationSummary"></div></section>
+ <section class="bl-panel" style="margin-top:14px"><div class="bl-head"><h3>Equipment Threshold & Condition</h3><span class="bl-muted">Berdasarkan data terakhir setiap boiler</span></div><div class="bl-threshold-grid" id="blThresholdCards"></div></section>`;
+ document.getElementById('blTrendField').value=trendField;
+ document.getElementById('blTrendUnit').value=trendUnit;
+ document.getElementById('blTrendField').onchange=e=>{trendField=e.target.value;drawTrend()};
+ document.getElementById('blTrendUnit').onchange=e=>{trendUnit=e.target.value;drawTrend()};
+}
+function renderCards(){
+ const host=document.getElementById('blEquipmentCards');
+ host.innerHTML=EQUIPMENT.map(eq=>{
+  const r=latestFor(eq.id), state=overall(r);
+  return `<article class="bl-card"><div class="bl-head"><h3>${eq.label}</h3><span class="bl-badge ${statusClass(state)}">${statusName(state)}</span></div>
+  <div class="bl-metrics">${SUMMARY.map(([f,label,unit])=>`<div class="bl-metric"><small>${label}</small><strong>${r?fmt(r[f]):'—'}</strong><em>${unit}</em></div>`).join('')}</div>
+  <div class="bl-muted" style="margin-top:9px">Update: ${r?esc(new Date(stamp(r)).toLocaleString('id-ID')):'Belum ada data'}</div></article>`;
+ }).join('');
+}
+function drawTrend(){
+ if(trendChart){trendChart.destroy();trendChart=null}
+ const canvas=document.getElementById('blTrendChart'), empty=document.getElementById('blTrendEmpty');
+ if(!canvas||!window.Chart)return;
+ const chosen=trendUnit==='ALL'?EQUIPMENT:EQUIPMENT.filter(e=>e.id===trendUnit);
+ const datasets=chosen.map((eq,i)=>{
+  const data=recordsFor(eq.id);
+  return {label:eq.label,data:data.filter(r=>r[trendField]!=null).map(r=>({x:new Date(stamp(r)).toLocaleString('id-ID',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),y:Number(r[trendField])})),borderColor:eq.color,backgroundColor:eq.color,tension:.25,pointRadius:2,spanGaps:false};
+ }).filter(ds=>ds.data.length);
+ if(!datasets.length){empty.style.display='block';return}
+ empty.style.display='none';
+ trendChart=new Chart(canvas,{type:'line',data:{datasets},options:{responsive:true,maintainAspectRatio:false,parsing:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:true,position:'bottom'}},scales:{x:{type:'category',ticks:{maxTicksLimit:7,maxRotation:0,autoSkip:true}},y:{beginAtZero:false}}}});
+}
+function operationalStats(id){
+ const data=recordsFor(id); let running=0,idle=0;
+ for(let i=0;i<data.length-1;i++){
+  const a=data[i],b=data[i+1],mins=Math.max(0,(dateOf(b)-dateOf(a))/60000);
+  const cap=12*60, duration=Math.min(mins,cap);
+  const s=String(a.status||'').toLowerCase();
+  if(/run|operat|aktif/.test(s))running+=duration;
+  else if(/idle|off|stop|mati|standby/.test(s))idle+=duration;
+ }
+ return {running,idle};
+}
+function drawOperation(){
+ if(operationChart){operationChart.destroy();operationChart=null}
+ const canvas=document.getElementById('blOperationChart'),empty=document.getElementById('blOperationEmpty'),summary=document.getElementById('blOperationSummary');
+ if(!canvas||!window.Chart)return;
+ const stats=EQUIPMENT.map(e=>({eq:e,...operationalStats(e.id)}));
+ const has=stats.some(s=>s.running+s.idle>0);
+ if(!has){empty.style.display='block';summary.innerHTML='';return}
+ empty.style.display='none';
+ operationChart=new Chart(canvas,{type:'bar',data:{labels:stats.map(s=>s.eq.label),datasets:[{label:'RUNNING (jam)',data:stats.map(s=>s.running/60),backgroundColor:'#16a34a',stack:'time'},{label:'IDLE / OFF (jam)',data:stats.map(s=>s.idle/60),backgroundColor:'#94a3b8',stack:'time'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} jam`}}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,title:{display:true,text:'Jam'}}}}});
+ summary.innerHTML=stats.map(s=>`<div class="bl-op-item"><b>${s.eq.label}</b><div class="bl-muted">RUNNING ${fmt(s.running/60)} jam</div><div class="bl-muted">IDLE/OFF ${fmt(s.idle/60)} jam</div></div>`).join('');
+}
+function renderThreshold(){
+ const host=document.getElementById('blThresholdCards');
+ host.innerHTML=EQUIPMENT.map(eq=>{
+  const r=latestFor(eq.id);
+  const body=PARAMS.map(([f,label,unit])=>{
+   const value=r?.[f], st=evaluate(value,rule(f));
+   return `<tr><td>${label}</td><td>${value==null?'—':`${fmt(value)} ${unit}`}</td><td><span class="bl-badge ${statusClass(st)}">${statusName(st)}</span></td></tr>`;
+  }).join('');
+  return `<article class="bl-card"><div class="bl-head"><h3>${eq.label}</h3><span class="bl-muted">${r?esc(new Date(stamp(r)).toLocaleString('id-ID')):'Belum ada data'}</span></div><div class="bl-table-wrap"><table class="bl-table"><thead><tr><th>Parameter</th><th>Nilai</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div></article>`;
+ }).join('');
+}
+async function load(p={}){
+ period=typeof p==='function' ? p() : (p||{});
+ const db=getClient(),{from,to}=periodBounds(period);
+ let q=db.from(TABLE).select('*').order('waktu_submit',{ascending:true}).limit(5000);
+ if(from)q=q.gte('tanggal',from); if(to)q=q.lte('tanggal',to);
+ const [data,master]=await Promise.all([q,fetchMasterLimits()]);
+ if(data.error)throw new Error(`Monitoring Boiler: ${data.error.message}`);
+ rows=data.data||[]; limits=master||[];
+}
+export async function refresh_boiler(p={}){
+ try{
+  renderShell();
+  await load(p);
+  renderCards();drawTrend();drawOperation();renderThreshold();
+ }catch(err){
+  const root=document.getElementById('pageView');
+  if(root)root.innerHTML=`<div class="bl-panel"><b>Gagal memuat data Boiler</b><p>${esc(err.message||err)}</p></div>`;
+  console.error(err);
+ }
+}
