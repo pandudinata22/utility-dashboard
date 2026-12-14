@@ -1,7 +1,7 @@
 import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
 
 const TABLE = 'n2_generator';
-const MODULE = 'n2_generator';
+const MODULE = 'n2';
 
 const EQUIPMENT = [
   { id: 'GD4_L1', label: 'N2 GD4 Line 1', aliases: [/GD\s*4.*(?:L(?:INE)?\s*1|L1)/i, /GD\s*4.*1/i] },
@@ -115,13 +115,17 @@ function evaluate(value, rule) {
   if (direction === 'HIGH' || direction === 'LOW') {
     const warning = Number(rule.warn_threshold);
     const critical = Number(rule.crit_threshold);
-    if (rule.warn_threshold === null || !Number.isFinite(warning)) return 'unconfigured';
+    if (
+      rule.warn_threshold == null || !Number.isFinite(warning) ||
+      (rule.crit_threshold != null && (!Number.isFinite(critical) ||
+        (direction === 'HIGH' ? critical < warning : critical > warning)))
+    ) return 'unconfigured';
     if (direction === 'HIGH') {
-      if (rule.crit_threshold !== null && Number.isFinite(critical) && n > critical) return 'critical';
-      return n > warning ? 'warning' : 'normal';
+      return rule.crit_threshold != null && n > critical
+        ? 'critical' : n > warning ? 'warning' : 'normal';
     }
-    if (rule.crit_threshold !== null && Number.isFinite(critical) && n < critical) return 'critical';
-    return n < warning ? 'warning' : 'normal';
+    return rule.crit_threshold != null && n < critical
+      ? 'critical' : n < warning ? 'warning' : 'normal';
   }
 
   if (direction === 'RANGE') {
@@ -302,17 +306,8 @@ function thresholdMarkup(field, label, unit, record) {
   const value = latestValue(record, field);
   const rule = getRule(field);
   const state = value === null ? 'unconfigured' : evaluate(value, rule);
-  let threshold = 'Batas belum diatur';
-  if (rule) {
-    if (String(rule.arah_alarm).toUpperCase() === 'RANGE') {
-      const range = parseRange(rule.range_threshold);
-      if (range) threshold = `${fmt(range.warn_low)} – ${fmt(range.warn_high)} ${unit}`;
-    } else if (rule.warn_threshold !== null && rule.warn_threshold !== undefined) {
-      threshold = `${String(rule.arah_alarm).toUpperCase() === 'LOW' ? 'Min' : 'Maks'} ${fmt(rule.warn_threshold)} ${unit}`;
-    }
-  }
   return `<tr>
-    <td>${label}</td><td>${fmt(value)} ${unit}</td><td>${esc(threshold)}</td>
+    <td>${label}</td><td>${fmt(value)} ${unit}</td>
     <td><span class="n2-status ${statusClass(state)}">${statusLabel(state)}</span></td>
   </tr>`;
 }
@@ -324,11 +319,11 @@ function drawThresholdCards() {
     const time = record ? new Date(timestamp(record)).toLocaleString('id-ID') : 'Belum ada data';
     const body = record
       ? PARAMS.map(([field, label, unit]) => thresholdMarkup(field, label, unit, record)).join('')
-      : `<tr><td colspan="4">Belum ada data pengukuran untuk equipment ini.</td></tr>`;
+      : `<tr><td colspan="3">Belum ada data pengukuran untuk equipment ini.</td></tr>`;
     return `<article class="n2-card">
       <div class="n2-card-head"><h3>${equipment.label}</h3><span class="n2-muted">${esc(time)}</span></div>
       <div class="n2-table-wrap"><table class="n2-table">
-        <thead><tr><th>Parameter</th><th>Nilai Terakhir</th><th>Threshold Warning</th><th>Status</th></tr></thead>
+        <thead><tr><th>Parameter</th><th>Nilai Terakhir</th><th>Status</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>
     </article>`;
