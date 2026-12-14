@@ -1,69 +1,208 @@
+
 import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
 
-const TABLE = 'wtp';
-const NUMERIC_GROUPS = [
-  { id:'arus', label:'Arus', fields:[
-    ['arus_hpp_a','Arus HPP','A'],['arus_booster_a','Arus Booster','A'],
-    ['arus_dist_gd4_a','Arus Distribusi GD4','A'],['arus_dist_gd67_a','Arus Distribusi GD6/7','A']
-  ]},
-  { id:'suhu', label:'Suhu', fields:[
-    ['suhu_hpp_c','Suhu HPP','°C'],['suhu_booster_c','Suhu Booster','°C'],
-    ['suhu_dist_gd4_c','Suhu Distribusi GD4','°C'],['suhu_dist_gd67_c','Suhu Distribusi GD6/7','°C']
-  ]},
-  { id:'ro', label:'RO & Kualitas Air', fields:[
-    ['mmf_inlet_kgcm2','MMF Inlet','kg/cm²'],['tds_ppm','TDS','ppm'],
-    ['konduktivitas_us','Konduktivitas','µS/cm'],['permeate_ro_lpm','RO Permeate','LPM'],
-    ['reject_ro_lpm','RO Reject','LPM'],['ro_pressure_kgcm2','RO Pressure','kg/cm²'],
-    ['cartridge_pressure_kgcm2','Cartridge Pressure','kg/cm²']
-  ]},
-  { id:'level', label:'Level Tandon', fields:[
-    ['level_ro1_pct','Level RO 1','%'],['level_ro2_pct','Level RO 2','%'],
-    ['level_ro_gd4_pct','Level RO GD4','%']
-  ]}
+const TABLE = 'lvmdp';
+
+const PANELS = [
+  {
+    id: '147',
+    title: 'LVMDP 147',
+    fields: [
+      ['l147_kva', 'Load', 'kVA'],
+      ['l147_kw', 'Active Power', 'kW'],
+      ['l147_v', 'Voltage', 'V'],
+      ['l147_a', 'Current', 'A'],
+      ['l147_pf', 'Power Factor', 'PF']
+    ],
+    texts: [
+      ['l147_balance_v', 'Voltage Balance'],
+      ['l147_balance_a', 'Current Balance']
+    ]
+  },
+  {
+    id: '197',
+    title: 'LVMDP 197',
+    fields: [
+      ['l197_kva', 'Load', 'kVA'],
+      ['l197_kw', 'Active Power', 'kW'],
+      ['l197_v', 'Voltage', 'V'],
+      ['l197_a', 'Current', 'A'],
+      ['l197_pf', 'Power Factor', 'PF']
+    ],
+    texts: [
+      ['l197_balance_v', 'Voltage Balance'],
+      ['l197_balance_a', 'Current Balance']
+    ]
+  },
+  {
+    id: '555',
+    title: 'LVMDP 555',
+    fields: [
+      ['l555_kva', 'Load', 'kVA'],
+      ['l555_kw', 'Active Power', 'kW'],
+      ['l555_v', 'Voltage', 'V'],
+      ['l555_a', 'Current', 'A'],
+      ['l555_pf', 'Power Factor', 'PF']
+    ],
+    texts: [
+      ['l555_balance_v', 'Voltage Balance'],
+      ['l555_balance_a', 'Current Balance']
+    ]
+  }
 ];
 
-const COLORS = ['#2563eb','#16a34a','#d97706','#7c3aed','#0891b2','#db2777','#64748b'];
-let rows = [], limits = [], period = {}, trendChart = null, operationChart = null;
-let selectedGroup = 'arus', selectedField = 'arus_hpp_a';
+const TRANSFORMERS = [
+  {
+    id: '630',
+    title: 'Trafo 630',
+    fields: [
+      ['t630_suhu_busbar_c', 'Suhu Busbar', '°C'],
+      ['t630_suhu_oli_c', 'Suhu Oli', '°C']
+    ],
+    texts: [
+      ['t630_level_oli', 'Level Oli'],
+      ['t630_bocor', 'Kebocoran']
+    ]
+  },
+  {
+    id: '2000',
+    title: 'Trafo 2000',
+    fields: [
+      ['t2000_suhu_busbar_c', 'Suhu Busbar', '°C'],
+      ['t2000_suhu_oli_c', 'Suhu Oli', '°C']
+    ],
+    texts: [
+      ['t2000_level_oli', 'Level Oli'],
+      ['t2000_bocor', 'Kebocoran']
+    ]
+  }
+];
 
-const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({
-  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+const TREND_GROUPS = [
+  { id: '147', label: 'LVMDP 147', fields: PANELS[0].fields },
+  { id: '197', label: 'LVMDP 197', fields: PANELS[1].fields },
+  { id: '555', label: 'LVMDP 555', fields: PANELS[2].fields },
+  { id: '630', label: 'Trafo 630', fields: TRANSFORMERS[0].fields },
+  { id: '2000', label: 'Trafo 2000', fields: TRANSFORMERS[1].fields }
+];
+
+let rows = [];
+let limits = [];
+let trendChart = null;
+
+let trendGroup = '147';
+let trendField = 'l147_kva';
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
 }[c]));
 
-const num = v => Number(v).toLocaleString('id-ID',{maximumFractionDigits:2});
+const fmt = v => Number(v).toLocaleString('id-ID', {
+  maximumFractionDigits: 2
+});
 
-const dt = r => {
-  const t = r.waktu_submit || (r.tanggal && r.jam ? `${r.tanggal}T${r.jam}` : r.tanggal);
-  const d = new Date(t);
+const dateOf = r => {
+  const d = new Date(
+    r?.waktu_submit ||
+    `${r?.tanggal || ''}T${r?.jam || '00:00:00'}`
+  );
+
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-function latestValue(field) {
-  return rows.find(r =>
+const dateText = r => {
+  const d = dateOf(r);
+
+  return d
+    ? d.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+    : '—';
+};
+
+// Ambil record terakhir yang memiliki nilai untuk parameter tertentu.
+const latest = field =>
+  rows.find(r =>
     r[field] !== null &&
     r[field] !== undefined &&
     r[field] !== ''
   ) || null;
+
+// Ambil satu record update terakhir untuk satu kartu.
+function latestGroupRecord(group) {
+  const fields = [
+    ...group.fields.map(x => x[0]),
+    ...group.texts.map(x => x[0])
+  ];
+
+  return rows.find(r =>
+    fields.some(field =>
+      r[field] !== null &&
+      r[field] !== undefined &&
+      r[field] !== ''
+    )
+  ) || null;
 }
 
-function rule(field) {
-  return limits.find(x => x.modul === 'wtp' && x.field === field) || null;
+// Informasi update hanya ditampilkan satu kali di header kartu.
+function updateInfo(group) {
+  const r = latestGroupRecord(group);
+
+  if (!r) {
+    return `
+      <div class="lv-update-info">
+        Belum ada update
+      </div>
+    `;
+  }
+
+  return `
+    <div class="lv-update-info">
+      ${esc(dateText(r))}
+      <br>
+      Shift ${esc(r.shift ?? '—')}
+      · PIC ${esc(r.pic || '—')}
+    </div>
+  `;
 }
 
-function evaluate(field,value) {
+const rule = field =>
+  limits.find(x =>
+    x.modul === 'lvmdp' &&
+    x.field === field
+  ) || null;
+
+// Evaluasi threshold berdasarkan master_batas.
+function evaluate(field, value) {
   const r = rule(field);
 
-  if (value === null || value === undefined || value === '' || !r) {
-    return 'unknown';
-  }
+  if (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    !r
+  ) return 'unknown';
 
   const n = Number(value);
   const dir = String(r.arah_alarm || '').toUpperCase();
 
   if (!Number.isFinite(n)) return 'unknown';
 
-  const warn = r.warn_threshold == null ? null : Number(r.warn_threshold);
-  const crit = r.crit_threshold == null ? null : Number(r.crit_threshold);
+  const warn = r.warn_threshold == null
+    ? null
+    : Number(r.warn_threshold);
+
+  const crit = r.crit_threshold == null
+    ? null
+    : Number(r.crit_threshold);
 
   if (dir === 'HIGH') {
     if (crit !== null && n > crit) return 'critical';
@@ -107,20 +246,24 @@ function evaluate(field,value) {
 }
 
 const statusLabel = s => ({
-  normal:'Normal',
-  warning:'Warning',
-  critical:'Critical',
-  unknown:'Batas belum diatur'
+  normal: 'Normal',
+  warning: 'Warning',
+  critical: 'Critical',
+  unknown: 'Batas belum diatur'
 }[s]);
 
-const statusClass = s => s === 'unknown' ? '' : s;
+const pill = s => `
+  <span class="lv-pill ${s === 'unknown' ? '' : s}">
+    ${statusLabel(s)}
+  </span>
+`;
 
-function renderShell() {
+function render() {
   const root = document.getElementById('pageView');
 
   root.innerHTML = `
   <style>
-    .wtp-section {
+    .lv-section {
       background:var(--card,#fff);
       border:1px solid var(--border,#e2e8f0);
       border-radius:13px;
@@ -129,62 +272,124 @@ function renderShell() {
       min-width:0
     }
 
-    .wtp-grid {
+    .lv-card-grid {
       display:grid;
-      grid-template-columns:repeat(4,minmax(0,1fr));
-      gap:9px;
-      margin-top:12px
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:10px;
+      margin-top:10px
     }
 
-    .wtp-group {
+    .lv-card {
       border:1px solid var(--border,#e2e8f0);
       border-radius:11px;
-      padding:11px;
+      padding:12px;
       min-width:0;
       background:var(--card,#fff)
     }
 
-    .wtp-group h4 {
-      font-size:13px;
-      margin:0 0 8px
-    }
-
-    .wtp-metric {
+    .lv-card-header {
       display:flex;
       justify-content:space-between;
+      align-items:flex-start;
       gap:8px;
-      padding:6px 0;
-      border-top:1px solid var(--border,#e2e8f0);
-      font-size:11px
+      margin-bottom:10px
     }
 
-    .wtp-metric span:first-child {
+    .lv-card-header h3 {
+      font-size:14px;
+      margin:0
+    }
+
+    .lv-update-info {
+      font-size:9px;
       color:var(--muted,#64748b);
+      text-align:right;
+      line-height:1.5;
+      flex-shrink:0
+    }
+
+    .lv-metrics {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:8px
+    }
+
+    .lv-metric {
+      padding:8px;
+      border-radius:8px;
+      background:var(--surface,#f8fafc);
       min-width:0
     }
 
-    .wtp-metric strong {
-      white-space:nowrap;
-      font-size:11px
+    .lv-metric small {
+      display:block;
+      color:var(--muted,#64748b);
+      font-size:10px;
+      margin-bottom:4px
     }
 
-    .wtp-toolbar {
+    .lv-metric strong {
+      font-size:15px;
+      overflow-wrap:anywhere
+    }
+
+    .lv-metric .lv-pill {
+      display:inline-block;
+      margin-top:5px
+    }
+
+    .lv-textline {
+      font-size:11px;
+      color:var(--muted,#64748b);
+      margin-top:9px;
+      padding-top:8px;
+      border-top:1px solid var(--border,#e2e8f0);
+      line-height:1.6
+    }
+
+    .lv-pill {
+      display:inline-block;
+      padding:3px 7px;
+      border-radius:20px;
+      font-size:10px;
+      font-weight:600;
+      background:#e2e8f0;
+      color:#475569;
+      white-space:nowrap
+    }
+
+    .lv-pill.normal {
+      background:#dcfce7;
+      color:#166534
+    }
+
+    .lv-pill.warning {
+      background:#fef3c7;
+      color:#92400e
+    }
+
+    .lv-pill.critical {
+      background:#fee2e2;
+      color:#991b1b
+    }
+
+    .lv-toolbar {
       display:flex;
       gap:10px;
       flex-wrap:wrap;
       margin:10px 0
     }
 
-    .wtp-toolbar label {
+    .lv-toolbar label {
       display:flex;
       flex-direction:column;
       gap:5px;
       font-size:11px;
       color:var(--muted,#64748b);
-      min-width:160px
+      min-width:170px
     }
 
-    .wtp-toolbar select {
+    .lv-toolbar select {
       padding:8px 10px;
       border:1px solid var(--border,#e2e8f0);
       border-radius:8px;
@@ -192,305 +397,255 @@ function renderShell() {
       color:inherit
     }
 
-    .wtp-chart {
+    .lv-chart {
       height:285px;
       position:relative
     }
 
-    .wtp-chart canvas {
+    .lv-chart canvas {
       width:100%!important;
       height:100%!important
     }
 
-    .wtp-textgrid {
+    .lv-condition-grid {
       display:grid;
-      grid-template-columns:repeat(4,minmax(0,1fr));
-      gap:8px;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:9px;
       margin-top:10px
     }
 
-    .wtp-indicator {
+    .lv-condition {
       border:1px solid var(--border,#e2e8f0);
-      border-radius:10px;
+      border-radius:9px;
       padding:10px;
       min-width:0
     }
 
-    .wtp-indicator h4 {
+    .lv-condition b {
+      display:block;
       font-size:11px;
-      margin:0 0 6px
+      margin-bottom:5px
     }
 
-    .wtp-indicator p {
+    .lv-condition p {
       font-size:12px;
-      margin:0 0 7px;
+      margin:0 0 5px;
       overflow-wrap:anywhere
     }
 
-    .wtp-pill {
-      display:inline-block;
-      border-radius:20px;
-      padding:3px 7px;
+    .lv-muted {
       font-size:10px;
-      font-weight:700;
-      background:#e2e8f0;
-      color:#475569
+      color:var(--muted,#64748b)
     }
 
-    .wtp-pill.normal {
-      background:#dcfce7;
-      color:#166534
-    }
+    @media(max-width:850px) {
+      .lv-card-grid {
+        grid-template-columns:repeat(2,minmax(0,1fr))
+      }
 
-    .wtp-pill.warning {
-      background:#fef3c7;
-      color:#92400e
-    }
-
-    .wtp-pill.critical {
-      background:#fee2e2;
-      color:#991b1b
-    }
-
-    .wtp-threshold {
-      display:grid;
-      grid-template-columns:repeat(2,minmax(0,1fr));
-      gap:10px;
-      margin-top:10px
-    }
-
-    .wtp-table {
-      width:100%;
-      table-layout:fixed;
-      border-collapse:collapse;
-      font-size:11px
-    }
-
-    .wtp-table th,
-    .wtp-table td {
-      padding:7px 5px;
-      border-bottom:1px solid var(--border,#e2e8f0);
-      text-align:left;
-      overflow-wrap:anywhere
-    }
-
-    .wtp-table th {
-      font-size:10px;
-      color:var(--muted,#64748b);
-      background:var(--surface,#f8fafc)
-    }
-
-    .wtp-table th:nth-child(1) {width:29%}
-    .wtp-table th:nth-child(2) {width:17%}
-    .wtp-table th:nth-child(3) {width:32%}
-    .wtp-table th:nth-child(4) {width:22%}
-
-    .wtp-op-summary {
-      display:grid;
-      grid-template-columns:repeat(2,minmax(0,1fr));
-      gap:10px;
-      margin-top:10px
-    }
-
-    .wtp-op-box {
-      padding:10px;
-      border:1px solid var(--border,#e2e8f0);
-      border-radius:9px;
-      font-size:12px
-    }
-
-    .wtp-check-note {
-      font-size:11px;
-      color:var(--muted,#64748b);
-      padding:8px 10px;
-      background:var(--surface,#f8fafc);
-      border-radius:8px;
-      margin:8px 0
-    }
-
-    @media(max-width:900px) {
-      .wtp-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
-      .wtp-textgrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+      .lv-condition-grid {
+        grid-template-columns:repeat(2,minmax(0,1fr))
+      }
     }
 
     @media(max-width:560px) {
-      .wtp-grid,
-      .wtp-textgrid,
-      .wtp-threshold {
+      .lv-card-grid,
+      .lv-condition-grid {
         grid-template-columns:minmax(0,1fr)
       }
 
-      .wtp-chart {height:240px}
+      .lv-chart {
+        height:240px
+      }
 
-      .wtp-table {font-size:10px}
+      .lv-card-header {
+        gap:5px
+      }
 
-      .wtp-table td,
-      .wtp-table th {
-        padding:6px 3px
+      .lv-update-info {
+        font-size:8px
       }
     }
   </style>
 
   <div class="section-head">
     <div>
-      <h2>WTP Monitoring</h2>
-      <p>Monitoring arus, suhu, filtrasi, RO, kualitas air, dan level tandon.</p>
+      <h2>LVMDP Monitoring</h2>
+      <p>
+        Monitoring parameter kelistrikan LVMDP dan kondisi transformer.
+      </p>
     </div>
     <span class="tag">LIVE MONITORING</span>
   </div>
 
-  <section class="wtp-section">
-    <h3>Ringkasan Parameter WTP</h3>
-    <p style="color:var(--muted);font-size:11px">
-      Parameter dikelompokkan agar ringkas dan mudah dibaca.
+  <section class="lv-section">
+    <h3>LVMDP & Transformer</h3>
+    <p class="lv-muted">
+      Nilai terakhir yang tersedia untuk setiap parameter,
+      beserta statusnya.
     </p>
-    <div class="wtp-grid" id="wtpGroups"></div>
+
+    <div class="lv-card-grid" id="lvPanelCards"></div>
+    <div class="lv-card-grid" id="lvTransformerCards"></div>
   </section>
 
-  <section class="wtp-section">
-    <div class="panel-head">
-      <div>
-        <h3>Parameter Trend</h3>
-        <p>Tren satu sistem WTP berdasarkan periode dan kategori.</p>
-      </div>
-    </div>
+  <section class="lv-section">
+    <h3>Parameter Trend</h3>
 
-    <div class="wtp-toolbar">
+    <div class="lv-toolbar">
       <label>
         Kategori
-        <select id="wtpCategory">
-          ${NUMERIC_GROUPS.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}
+        <select id="lvTrendGroup">
+          ${TREND_GROUPS.map(g =>
+            `<option value="${g.id}">${g.label}</option>`
+          ).join('')}
         </select>
       </label>
 
       <label>
         Parameter
-        <select id="wtpField"></select>
+        <select id="lvTrendField"></select>
       </label>
     </div>
 
-    <div class="wtp-chart">
-      <canvas id="wtpTrend"></canvas>
-      <div class="chart-empty" id="wtpTrendEmpty">
+    <div class="lv-chart">
+      <canvas id="lvTrend"></canvas>
+      <div class="chart-empty" id="lvTrendEmpty">
         Belum ada data tren pada periode ini.
       </div>
     </div>
   </section>
 
-  <section class="wtp-section">
-    <div class="panel-head">
-      <div>
-        <h3>Perbandingan Waktu Operasional</h3>
-        <p>Durasi berdasarkan perubahan status WTP Running dan Not Running.</p>
-      </div>
-    </div>
+  <section class="lv-section">
+    <h3>Operational Condition</h3>
+    <p class="lv-muted">
+      Kondisi terakhir setiap indikator kelistrikan dan transformer.
+    </p>
 
-    <div class="wtp-chart">
-      <canvas id="wtpOperation"></canvas>
-      <div class="chart-empty" id="wtpOperationEmpty">
-        Belum ada data status operasional.
-      </div>
-    </div>
-
-    <div class="wtp-op-summary" id="wtpOperationSummary"></div>
-  </section>
-
-  <section class="wtp-section">
-    <div class="panel-head">
-      <div>
-        <h3>Operational Indicator</h3>
-        <p>Aktivitas terakhir, tanggal, shift, PIC, dan kondisi proses.</p>
-      </div>
-    </div>
-
-    <div id="wtpLatestUpdate" class="wtp-check-note"></div>
-    <div class="wtp-textgrid" id="wtpIndicators"></div>
-  </section>
-
-  <section class="wtp-section">
-    <div class="panel-head">
-      <div>
-        <h3>Equipment Threshold & Condition</h3>
-        <p>Status parameter numerik berdasarkan data terakhir yang memiliki nilai dan master_batas.</p>
-      </div>
-    </div>
-
-    <div class="wtp-threshold" id="wtpThreshold"></div>
+    <div class="lv-condition-grid" id="lvConditions"></div>
   </section>
   `;
 
-  document.getElementById('wtpCategory').value = selectedGroup;
+  document.getElementById('lvTrendGroup').value = trendGroup;
 
-  populateFieldSelect();
+  fillTrendFields();
 
-  document.getElementById('wtpCategory').onchange = e => {
-    selectedGroup = e.target.value;
-    populateFieldSelect();
+  document.getElementById('lvTrendGroup').onchange = e => {
+    trendGroup = e.target.value;
+    fillTrendFields();
     drawTrend();
   };
 
-  document.getElementById('wtpField').onchange = e => {
-    selectedField = e.target.value;
+  document.getElementById('lvTrendField').onchange = e => {
+    trendField = e.target.value;
     drawTrend();
   };
+
+  drawCards();
+  drawTrend();
+  drawOperational();
 }
 
-function populateFieldSelect() {
-  const g = NUMERIC_GROUPS.find(x=>x.id===selectedGroup) || NUMERIC_GROUPS[0];
-  const el = document.getElementById('wtpField');
+function fillTrendFields() {
+  const group =
+    TREND_GROUPS.find(g => g.id === trendGroup) ||
+    TREND_GROUPS[0];
 
-  el.innerHTML = g.fields.map(([f,n])=>
-    `<option value="${f}">${n}</option>`
+  const sel = document.getElementById('lvTrendField');
+
+  sel.innerHTML = group.fields.map(([f,n,u]) =>
+    `<option value="${f}">${n} (${u})</option>`
   ).join('');
 
-  if (!g.fields.some(x=>x[0]===selectedField)) {
-    selectedField = g.fields[0][0];
+  if (!group.fields.some(x => x[0] === trendField)) {
+    trendField = group.fields[0][0];
   }
 
-  el.value = selectedField;
+  sel.value = trendField;
 }
 
-function renderGroups() {
-  const el = document.getElementById('wtpGroups');
+// Tampilan nilai parameter numerik dalam kartu.
+function metricHtml([field,label,unit]) {
+  const rec = latest(field);
+  const value = rec?.[field];
+  const s = evaluate(field,value);
 
-  el.innerHTML = NUMERIC_GROUPS.map(g=>
-    `<article class="wtp-group">
-      <h4>${g.label}</h4>
-      ${g.fields.map(([f,n,u])=>{
-        const r = latestValue(f);
-        const v = r?.[f];
+  return `
+    <div class="lv-metric">
+      <small>${esc(label)}</small>
 
-        return `
-          <div class="wtp-metric">
-            <span>${esc(n)}</span>
-            <strong>${v==null?'—':num(v)} ${esc(u)}</strong>
-          </div>
-        `;
-      }).join('')}
-    </article>`
-  ).join('');
+      <strong>
+        ${value == null ? '—' : fmt(value)}
+        <span style="font-size:10px">${esc(unit)}</span>
+      </strong>
+
+      <br>
+      ${pill(s)}
+    </div>
+  `;
 }
 
+// Tampilan indikator teks tanpa pengulangan waktu.
+function textHtml([field,label]) {
+  const rec = latest(field);
+  const value = rec?.[field];
+
+  return `
+    <div class="lv-textline">
+      <b>${esc(label)}:</b>
+      ${value == null ? '—' : esc(value)}
+    </div>
+  `;
+}
+
+// Render lima kartu utama.
+function drawCards() {
+  const renderGroup = g => `
+    <article class="lv-card">
+
+      <div class="lv-card-header">
+        <h3>${g.title}</h3>
+        ${updateInfo(g)}
+      </div>
+
+      <div class="lv-metrics">
+        ${g.fields.map(metricHtml).join('')}
+      </div>
+
+      ${g.texts.map(textHtml).join('')}
+
+    </article>
+  `;
+
+  document.getElementById('lvPanelCards').innerHTML =
+    PANELS.map(renderGroup).join('');
+
+  document.getElementById('lvTransformerCards').innerHTML =
+    TRANSFORMERS.map(renderGroup).join('');
+}
+
+// Grafik trend satu parameter sesuai kategori.
 function drawTrend() {
   if (trendChart) {
     trendChart.destroy();
     trendChart = null;
   }
 
-  const field = document.getElementById('wtpField')?.value || selectedField;
-
   const list = rows
     .filter(r =>
-      r[field] !== null &&
-      r[field] !== undefined &&
-      r[field] !== '' &&
-      Number.isFinite(Number(r[field]))
+      r[trendField] !== null &&
+      r[trendField] !== undefined &&
+      r[trendField] !== '' &&
+      Number.isFinite(Number(r[trendField]))
     )
-    .map(r=>({t:dt(r),v:Number(r[field])}))
-    .filter(x=>x.t)
-    .sort((a,b)=>a.t-b.t);
+    .map(r => ({
+      d: dateOf(r),
+      v: Number(r[trendField])
+    }))
+    .filter(x => x.d)
+    .sort((a,b) => a.d - b.d);
 
-  const empty = document.getElementById('wtpTrendEmpty');
+  const empty = document.getElementById('lvTrendEmpty');
 
   if (!list.length || !window.Chart) {
     empty.style.display = 'grid';
@@ -499,337 +654,150 @@ function drawTrend() {
 
   empty.style.display = 'none';
 
-  trendChart = new Chart(document.getElementById('wtpTrend'),{
-    type:'line',
+  const fieldInfo = TREND_GROUPS
+    .flatMap(g => g.fields)
+    .find(x => x[0] === trendField);
 
-    data:{
-      labels:list.map(x=>
-        x.t.toLocaleString('id-ID',{
-          day:'2-digit',
-          month:'2-digit',
-          hour:'2-digit',
-          minute:'2-digit'
-        })
-      ),
+  trendChart = new Chart(
+    document.getElementById('lvTrend'),
+    {
+      type: 'line',
 
-      datasets:[{
-        label:NUMERIC_GROUPS.flatMap(g=>g.fields).find(x=>x[0]===field)?.[1] || field,
-        data:list.map(x=>x.v),
-        borderColor:'#2563eb',
-        backgroundColor:'rgba(37,99,235,.12)',
-        borderWidth:2,
-        pointRadius:list.length>80?0:2,
-        pointHoverRadius:4,
-        tension:.25,
-        fill:false,
-        spanGaps:true
-      }]
-    },
+      data: {
+        labels: list.map(x =>
+          x.d.toLocaleString('id-ID', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+          })
+        ),
 
-    options:{
-      responsive:true,
-      maintainAspectRatio:false,
-      interaction:{mode:'index',intersect:false},
-
-      plugins:{
-        legend:{display:true,position:'bottom'}
+        datasets: [{
+          label: fieldInfo?.[1] || trendField,
+          data: list.map(x => x.v),
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37,99,235,.10)',
+          borderWidth: 2,
+          pointRadius: list.length > 80 ? 0 : 2,
+          tension: .25,
+          fill: false,
+          spanGaps: true
+        }]
       },
 
-      scales:{
-        x:{
-          ticks:{
-            maxTicksLimit:8,
-            maxRotation:0,
-            autoSkip:true
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+
+        interaction: {
+          mode: 'index',
+          intersect: false
+        },
+
+        plugins: {
+          legend: {
+            display: true,
+            position: 'bottom'
+          }
+        },
+
+        scales: {
+          x: {
+            ticks: {
+              maxTicksLimit: 9,
+              maxRotation: 0,
+              autoSkip: true
+            },
+
+            title: {
+              display: true,
+              text: 'Waktu'
+            }
           },
-          title:{
-            display:true,
-            text:'Waktu'
+
+          y: {
+            beginAtZero: false
           }
-        },
-
-        y:{beginAtZero:false}
-      }
-    }
-  });
-}
-
-function operationDurations() {
-  const list = rows
-    .map(r=>({r,t:dt(r)}))
-    .filter(x=>x.t && String(x.r.status_wtp||'').trim())
-    .sort((a,b)=>a.t-b.t);
-
-  let running = 0;
-  let notRunning = 0;
-
-  for (let i=0;i<list.length-1;i++) {
-    const mins = Math.max(0,(list[i+1].t-list[i].t)/60000);
-    const s = String(list[i].r.status_wtp).trim().toLowerCase();
-
-    if (s === 'running') running += mins;
-    else if (s === 'not running') notRunning += mins;
-  }
-
-  return {running,notRunning,count:list.length};
-}
-
-function drawOperation() {
-  if (operationChart) {
-    operationChart.destroy();
-    operationChart = null;
-  }
-
-  const s = operationDurations();
-  const empty = document.getElementById('wtpOperationEmpty');
-
-  if (!s.count || !window.Chart) {
-    empty.style.display = 'grid';
-    document.getElementById('wtpOperationSummary').innerHTML = '';
-    return;
-  }
-
-  empty.style.display = 'none';
-
-  operationChart = new Chart(document.getElementById('wtpOperation'),{
-    type:'bar',
-
-    data:{
-      labels:['WTP'],
-
-      datasets:[
-        {
-          label:'Running (jam)',
-          data:[s.running/60],
-          backgroundColor:'#16a34a',
-          stack:'time'
-        },
-        {
-          label:'Not Running (jam)',
-          data:[s.notRunning/60],
-          backgroundColor:'#94a3b8',
-          stack:'time'
-        }
-      ]
-    },
-
-    options:{
-      responsive:true,
-      maintainAspectRatio:false,
-
-      plugins:{
-        legend:{position:'bottom'}
-      },
-
-      scales:{
-        x:{stacked:true},
-        y:{
-          stacked:true,
-          beginAtZero:true,
-          title:{display:true,text:'Jam'}
         }
       }
     }
-  });
-
-  document.getElementById('wtpOperationSummary').innerHTML = `
-    <div class="wtp-op-box">
-      <b>RUNNING</b><br>${num(s.running/60)} jam
-    </div>
-
-    <div class="wtp-op-box">
-      <b>NOT RUNNING</b><br>${num(s.notRunning/60)} jam
-    </div>
-  `;
+  );
 }
 
-function fmtDateTime(r) {
-  const d = dt(r);
+// Semua indikator teks yang ditampilkan di Operational Condition.
+const textFields = [
+  ...PANELS.flatMap(p => p.texts),
+  ...TRANSFORMERS.flatMap(t => t.texts)
+];
 
-  return d
-    ? d.toLocaleString('id-ID',{
-        day:'2-digit',
-        month:'short',
-        year:'numeric',
-        hour:'2-digit',
-        minute:'2-digit'
-      })
-    : 'Waktu tidak tersedia';
-}
-
-function latestActivity(field,predicate=()=>true) {
-  return rows.find(r =>
-    r[field] !== null &&
-    r[field] !== undefined &&
-    String(r[field]).trim() !== '' &&
-    predicate(r[field],r)
-  ) || null;
-}
-
-function picLine(r) {
-  if (!r) return 'PIC: —';
-  return `Shift ${r.shift??'—'} · PIC ${r.pic||'—'}`;
-}
-
-function renderIndicators() {
-  const latestRecord = rows[0] || null;
-  const updateEl = document.getElementById('wtpLatestUpdate');
-
-  if (updateEl) {
-    updateEl.innerHTML = latestRecord
-      ? `<strong>Update data terakhir:</strong> ${esc(fmtDateTime(latestRecord))} · Shift ${esc(latestRecord.shift??'—')} · PIC ${esc(latestRecord.pic||'—')}`
-      : 'Belum ada data WTP.';
+// Status kebocoran berdasarkan nilai aktual.
+function textState(field,value) {
+  if (
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ''
+  ) {
+    return 'unknown';
   }
 
-  const specs = [
-    {
-      title:'Backwash MMF',
-      field:'backwash_mmf',
-      find:v=>/sudah|selesai|dilakukan|backwash/i.test(String(v)),
-      detail:r=>String(r.backwash_mmf)
-    },
+  const v = String(value).trim().toLowerCase();
 
-    {
-      title:'Air Backwash Before & After',
-      field:'air_backwash_before',
-      find:(v,r)=>
-        String(v??'').trim()!=='' &&
-        String(r.air_backwash_after??'').trim()!=='',
-      detail:r=>`${r.air_backwash_before} → ${r.air_backwash_after}`
-    },
-
-    {
-      title:'Regenerasi Softener',
-      field:'regenerasi_softener',
-      find:v=>/sudah|selesai|dilakukan|regenerasi/i.test(String(v)),
-      detail:r=>String(r.regenerasi_softener)
-    },
-
-    {
-      title:'CIP Membran',
-      field:'cip',
-      find:v=>String(v??'').trim()!=='',
-
-      detail:r=>{
-        const pressureRecord =
-          r.ro_pressure_kgcm2 !== null &&
-          r.ro_pressure_kgcm2 !== undefined &&
-          r.ro_pressure_kgcm2 !== ''
-            ? r
-            : latestValue('ro_pressure_kgcm2');
-
-        const pressure = pressureRecord?.ro_pressure_kgcm2;
-
-        return `${r.cip} · Tekanan RO ${
-          pressure==null?'—':num(pressure)+' kg/cm²'
-        }`;
-      }
+  if (field.endsWith('_bocor')) {
+    if (/tidak ada|tidak|no|normal|aman/.test(v)) {
+      return 'normal';
     }
-  ];
 
-  const cards = specs.map(s=>{
-    const r = latestActivity(s.field,s.find);
-    const value = r ? s.detail(r) : 'Belum ada aktivitas tercatat';
-    const state = r ? 'normal' : 'unknown';
+    if (/ada|bocor|leak/.test(v)) {
+      return 'warning';
+    }
+  }
 
-    return `
-      <article class="wtp-indicator">
-        <h4>${esc(s.title)}</h4>
-        <p>${esc(value)}</p>
+  return 'unknown';
+}
 
-        <span class="wtp-pill ${statusClass(state)}">
+// Operational Condition tanpa dropdown dan tanpa grafik.
+function drawOperational() {
+  document.getElementById('lvConditions').innerHTML =
+    textFields.map(([field,label]) => {
+      const rec = latest(field);
+      const value = rec?.[field];
+      const s = textState(field,value);
+
+      return `
+        <article class="lv-condition">
+
+          <b>${esc(label)}</b>
+
+          <p>
+            ${value == null ? '—' : esc(value)}
+          </p>
+
           ${
-            r
-              ? (s.title==='CIP Membran'?'Update tercatat':'Aktivitas tercatat')
-              : 'Belum ada catatan aktivitas'
+            s === 'unknown'
+              ? '<span class="lv-pill">Tercatat</span>'
+              : pill(s)
           }
-        </span>
 
-        <div style="font-size:10px;color:var(--muted);margin-top:6px">
-          ${
-            r
-              ? `${esc(fmtDateTime(r))}<br>${esc(picLine(r))}`
-              : 'Perlu verifikasi jadwal/kebutuhan'
-          }
-        </div>
-      </article>
-    `;
-  }).join('');
+          <div class="lv-muted" style="margin-top:6px">
+            ${
+              rec
+                ? `${esc(dateText(rec))}<br>
+                   Shift ${esc(rec.shift ?? '—')}
+                   · PIC ${esc(rec.pic || '—')}`
+                : 'Belum ada data'
+            }
+          </div>
 
-  const latest = rows[0] || null;
-
-  const monitoring = `
-    <article class="wtp-indicator">
-      <h4>Monitoring WTP Terakhir</h4>
-
-      <p>
-        ${latest?esc(latest.status_wtp||'Status tidak diisi'):'Belum ada data'}
-      </p>
-
-      <span class="wtp-pill ${latest?'normal':''}">
-        ${latest?'Data tercatat':'Belum ada laporan'}
-      </span>
-
-      <div style="font-size:10px;color:var(--muted);margin-top:6px">
-        ${
-          latest
-            ? `${esc(fmtDateTime(latest))}<br>${esc(picLine(latest))}`
-            : '—'
-        }
-      </div>
-    </article>
-  `;
-
-  document.getElementById('wtpIndicators').innerHTML = monitoring + cards;
+        </article>
+      `;
+    }).join('');
 }
 
-function renderThreshold() {
-  const el = document.getElementById('wtpThreshold');
-
-  el.innerHTML = NUMERIC_GROUPS.map(g=>`
-    <article class="wtp-group">
-      <h4>${g.label}</h4>
-
-      <div style="overflow:hidden">
-        <table class="wtp-table">
-          <thead>
-            <tr>
-              <th>Parameter</th>
-              <th>Nilai</th>
-              <th>Update Terakhir</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            ${g.fields.map(([f,n,u])=>{
-              const rec = latestValue(f);
-              const v = rec?.[f];
-              const s = evaluate(f,v);
-
-              return `
-                <tr>
-                  <td>${esc(n)}</td>
-                  <td>${v==null?'—':`${num(v)} ${esc(u)}`}</td>
-                  <td>${rec?esc(fmtDateTime(rec)):'—'}</td>
-                  <td>
-                    <span class="wtp-pill ${statusClass(s)}">
-                      ${statusLabel(s)}
-                    </span>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-    </article>
-  `).join('');
-}
-
-export async function refresh_wtp(getPeriod) {
+// Refresh data dari Supabase.
+export async function refresh_lvmdp(getPeriod) {
   try {
-    period = typeof getPeriod === 'function'
+    const period = typeof getPeriod === 'function'
       ? getPeriod()
       : getPeriod || {};
 
@@ -838,11 +806,16 @@ export async function refresh_wtp(getPeriod) {
     let q = db
       .from(TABLE)
       .select('*')
-      .order('waktu_submit',{ascending:false})
+      .order('waktu_submit', { ascending: false })
       .limit(1000);
 
-    if (period.from) q = q.gte('tanggal',period.from);
-    if (period.to) q = q.lte('tanggal',period.to);
+    if (period.from) {
+      q = q.gte('tanggal', period.from);
+    }
+
+    if (period.to) {
+      q = q.lte('tanggal', period.to);
+    }
 
     const [res,lim] = await Promise.all([
       q,
@@ -851,29 +824,25 @@ export async function refresh_wtp(getPeriod) {
 
     if (res.error) throw res.error;
 
-    rows = (res.data||[])
+    rows = (res.data || [])
       .slice()
-      .sort((a,b)=>
-        (dt(b)?.getTime()||0)-(dt(a)?.getTime()||0)
+      .sort((a,b) =>
+        (new Date(b.waktu_submit).getTime() || 0) -
+        (new Date(a.waktu_submit).getTime() || 0)
       );
 
     limits = lim || [];
 
-    renderShell();
-    renderGroups();
-    drawTrend();
-    drawOperation();
-    renderIndicators();
-    renderThreshold();
+    render();
 
-  } catch(e) {
+  } catch (e) {
     const root = document.getElementById('pageView');
 
     if (root) {
       root.innerHTML = `
         <section class="card panel">
-          <h3>Gagal memuat WTP</h3>
-          <p>${esc(e?.message||e)}</p>
+          <h3>Gagal memuat LVMDP</h3>
+          <p>${esc(e?.message || e)}</p>
         </section>
       `;
     }
