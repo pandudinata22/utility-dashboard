@@ -3,8 +3,8 @@ import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
 const TABLE = 'boiler';
 const MODULE = 'boiler';
 const EQUIPMENT = [
-  { id: '2T', label: 'Boiler 2T', color: '#2563eb' },
-  { id: '2_5T', label: 'Boiler 2.5T', color: '#16a34a' }
+  { id: '2T', label: 'Boiler 1', color: '#2563eb' },
+  { id: '2_5T', label: 'Boiler 2', color: '#16a34a' }
 ];
 const PARAMS = [
   ['steam_pressure_mpa', 'Steam Pressure', 'MPa'],
@@ -104,13 +104,13 @@ function renderShell(){
  @media(max-width:900px){.bl-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:600px){.bl-grid,.bl-threshold-grid{grid-template-columns:1fr}.bl-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.bl-chart{height:260px}.bl-card,.bl-panel{padding:10px}.bl-table{font-size:10px}.bl-table th,.bl-table td{padding:6px 3px}}
  </style>
- <div class="section-head"><div><h2>Boiler Monitoring</h2><p>Monitoring performa Boiler 2T dan Boiler 2.5T: steam output, tekanan, temperatur, dan kondisi operasional.</p></div><span class="tag">LIVE MONITORING</span></div>
+ <div class="section-head"><div><h2>Boiler Monitoring</h2><p>Monitoring performa Boiler 1 dan Boiler 2: steam output, tekanan, temperatur, dan kondisi operasional.</p></div><span class="tag">LIVE MONITORING</span></div>
  <section class="bl-grid" id="blEquipmentCards"></section>
  <section class="bl-panel"><div class="bl-head"><h3>Parameter Trend</h3><span class="bl-muted">Perbandingan dua boiler</span></div>
  <div class="bl-toolbar"><div class="bl-filter"><label for="blTrendField">Parameter</label><select id="blTrendField">${PARAMS.map(([f,n])=>`<option value="${f}">${n}</option>`).join('')}</select></div>
  <div class="bl-filter"><label for="blTrendUnit">Equipment</label><select id="blTrendUnit"><option value="ALL">Semua Equipment</option>${EQUIPMENT.map(e=>`<option value="${e.id}">${e.label}</option>`).join('')}</select></div></div>
  <div class="bl-chart"><canvas id="blTrendChart"></canvas><div class="chart-empty" id="blTrendEmpty">Belum ada data trend untuk filter ini.</div></div></section>
- <section class="bl-panel" style="margin-top:14px"><div class="bl-head"><h3>Perbandingan Waktu Operasional</h3><span class="bl-muted">Estimasi RUNNING dan IDLE/OFF dari perubahan status monitoring</span></div>
+ <section class="bl-panel" style="margin-top:14px"><div class="bl-head"><h3>Perbandingan Waktu Operasional</h3><span class="bl-muted">Durasi RUNNING dan NOT RUNNING dari perubahan status monitoring</span></div>
  <div class="bl-chart"><canvas id="blOperationChart"></canvas><div class="chart-empty" id="blOperationEmpty">Belum ada data status operasional.</div></div><div class="bl-op-summary" id="blOperationSummary"></div></section>
  <section class="bl-panel" style="margin-top:14px"><div class="bl-head"><h3>Equipment Threshold & Condition</h3><span class="bl-muted">Berdasarkan data terakhir setiap boiler</span></div><div class="bl-threshold-grid" id="blThresholdCards"></div></section>`;
  document.getElementById('blTrendField').value=trendField;
@@ -145,9 +145,9 @@ function operationalStats(id){
  for(let i=0;i<data.length-1;i++){
   const a=data[i],b=data[i+1],mins=Math.max(0,(dateOf(b)-dateOf(a))/60000);
   const cap=12*60, duration=Math.min(mins,cap);
-  const s=String(a.status||'').toLowerCase();
-  if(/run|operat|aktif/.test(s))running+=duration;
-  else if(/idle|off|stop|mati|standby/.test(s))idle+=duration;
+  const s=String(a.status||'').trim().toLowerCase();
+  if(s==='running') running+=duration;
+  else if(s==='not running') idle+=duration;
  }
  return {running,idle};
 }
@@ -159,7 +159,7 @@ function drawOperation(){
  const has=stats.some(s=>s.running+s.idle>0);
  if(!has){empty.style.display='block';summary.innerHTML='';return}
  empty.style.display='none';
- operationChart=new Chart(canvas,{type:'bar',data:{labels:stats.map(s=>s.eq.label),datasets:[{label:'RUNNING (jam)',data:stats.map(s=>s.running/60),backgroundColor:'#16a34a',stack:'time'},{label:'IDLE / OFF (jam)',data:stats.map(s=>s.idle/60),backgroundColor:'#94a3b8',stack:'time'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} jam`}}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,title:{display:true,text:'Jam'}}}}});
+ operationChart=new Chart(canvas,{type:'bar',data:{labels:stats.map(s=>s.eq.label),datasets:[{label:'RUNNING (jam)',data:stats.map(s=>s.running/60),backgroundColor:'#16a34a',stack:'time'},{label:'NOT RUNNING (jam)',data:stats.map(s=>s.idle/60),backgroundColor:'#94a3b8',stack:'time'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)} jam`}}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,title:{display:true,text:'Jam'}}}}});
  summary.innerHTML=stats.map(s=>`<div class="bl-op-item"><b>${s.eq.label}</b><div class="bl-muted">RUNNING ${fmt(s.running/60)} jam</div><div class="bl-muted">IDLE/OFF ${fmt(s.idle/60)} jam</div></div>`).join('');
 }
 function renderThreshold(){
