@@ -16,6 +16,24 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pretty = s => s.replaceAll('_',' ').replace(/\b\w/g, c=>c.toUpperCase());
 const PAGE_SIZE = 100;
 let lastEquipment = 'kompresor';
+let xlsxPromise = null;
+
+async function ensureXLSX() {
+  if (window.XLSX) return window.XLSX;
+  if (!xlsxPromise) {
+    xlsxPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      script.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error('Library Excel gagal dimuat.'));
+      script.onerror = () => reject(new Error('Tidak dapat memuat library Excel. Periksa koneksi internet.'));
+      document.head.appendChild(script);
+    }).catch(err => { xlsxPromise = null; throw err; });
+  }
+  return xlsxPromise;
+}
+
+function excelHeader(col) { return pretty(col); }
+function updateableColumns(cfg) { return cfg.cols.filter(col => !['id','waktu_submit'].includes(col)); }
 
 export async function refreshDataExplorer(getPeriod) {
   const root = document.getElementById('pageView');
@@ -27,6 +45,13 @@ export async function refreshDataExplorer(getPeriod) {
       .dx-control{display:flex;flex-direction:column;gap:6px;min-width:210px;font-size:11px;font-weight:700;color:#475569}
       .dx-control select{height:40px;padding:8px 12px;border:1px solid #dbe3ee;border-radius:9px;background:#fff;color:#172033}
       .dx-meta{font-size:11px;color:#718096;margin-left:auto}
+      .dx-actions{display:flex;align-items:end;gap:8px;margin-left:auto;flex-wrap:wrap}
+      .dx-btn.action{height:40px;padding:0 15px;display:inline-flex;align-items:center;gap:7px;border-radius:10px;font-size:11px;box-shadow:0 2px 5px rgba(15,23,42,.04)}
+      .dx-btn.import{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+      .dx-btn.export{background:#fff;border-color:#dbe3ee;color:#334155}
+      .dx-btn.action:hover{transform:translateY(-1px);box-shadow:0 5px 12px rgba(15,23,42,.08)}
+      .dx-file{display:none}
+      .dx-status{min-height:18px}
       .dx-table-wrap{overflow:auto;border:1px solid #e8edf4;border-radius:11px;max-height:65vh}
       .dx-table{width:100%;border-collapse:separate;border-spacing:0;font-size:11px;white-space:nowrap}
       .dx-table th{position:sticky;top:0;background:#f4f7fb;color:#475569;text-align:left;font-size:10px;letter-spacing:.02em;padding:11px 12px;border-bottom:1px solid #e5eaf1;z-index:1}
@@ -38,7 +63,7 @@ export async function refreshDataExplorer(getPeriod) {
       .dx-btn.primary{border:0;background:#176bd6;color:#fff}
       .dx-btn:disabled{opacity:.4;cursor:not-allowed}
       .dx-note{font-size:11px;color:#94a3b8}
-      @media(max-width:640px){.dx-card{padding:12px}.dx-control{min-width:100%}.dx-meta{margin-left:0}}
+      @media(max-width:640px){.dx-card{padding:12px}.dx-control{min-width:100%}.dx-meta{margin-left:0}.dx-actions{width:100%;margin-left:0}.dx-actions .dx-btn{flex:1;justify-content:center}}
     </style>
     <section class="dx-card">
       <div class="panel-head"><div><h3>Data History Explorer</h3><p>Periksa seluruh riwayat input berdasarkan equipment dan periode yang dipilih.</p></div></div>
@@ -47,7 +72,11 @@ export async function refreshDataExplorer(getPeriod) {
           <select id="dx-equipment">${Object.entries(TABLES).map(([k,v])=>`<option value="${k}" ${k===lastEquipment?'selected':''}>${v.label}</option>`).join('')}</select>
         </label>
         <button class="dx-btn primary" id="dx-load">Tampilkan Data</button>
-        <button class="dx-btn" id="dx-export">Export Excel (.xlsx)</button>
+        <div class="dx-actions">
+          <input class="dx-file" type="file" id="dx-import-file" accept=".xlsx,.xls" />
+          <button class="dx-btn action import" id="dx-import" type="button"><span>↑</span> Import Excel</button>
+          <button class="dx-btn action export" id="dx-export" type="button"><span>↓</span> Export Excel</button>
+        </div>
         <span class="dx-meta" id="dx-count">Menunggu data…</span>
       </div>
       <div id="dx-status" class="dx-note">Periode mengikuti filter tanggal di bagian atas dashboard.</div>
@@ -69,6 +98,8 @@ export async function refreshDataExplorer(getPeriod) {
   const next = root.querySelector('#dx-next');
   const loadBtn = root.querySelector('#dx-load');
   const exportBtn = root.querySelector('#dx-export');
+  const importBtn = root.querySelector('#dx-import');
+  const importFile = root.querySelector('#dx-import-file');
   let page = 0, total = 0, cachedRows = [], currentKey = equipment.value;
 
   function range() {
@@ -97,7 +128,7 @@ export async function refreshDataExplorer(getPeriod) {
     const {from,to} = range();
     const cfg = TABLES[currentKey];
     statusEl.textContent = `Periode: ${from || 'Semua tanggal'} s/d ${to || 'Hari ini'}. Data diurutkan dari yang terbaru.`;
-    loadBtn.disabled = true; exportBtn.disabled = true;
+    loadBtn.disabled = true; exportBtn.disabled = true; importBtn.disabled = true;
     statusEl.textContent += ' Memuat data…';
     try {
       let q = queryBase(client,currentKey,from,to,true)
@@ -113,19 +144,16 @@ export async function refreshDataExplorer(getPeriod) {
       prev.disabled = page===0;
       next.disabled = (page+1)*PAGE_SIZE>=total;
       statusEl.textContent = `Menampilkan ${cfg.label} · ${from || 'awal data'} s/d ${to || 'terbaru'} · urutan terbaru ke terlama.`;
-      exportBtn.disabled = total===0;
+      exportBtn.disabled = total===0; importBtn.disabled = false;
     } catch(err) {
       body.innerHTML = `<tr><td class="dx-empty" colspan="${cfg.cols.length}">Gagal memuat data: ${esc(err.message)}</td></tr>`;
       countEl.textContent='Gagal memuat';
       pageLabel.textContent='—'; prev.disabled=true; next.disabled=true;
       statusEl.textContent='Periksa koneksi, hak akses SELECT, dan nama kolom database.';
-    } finally { loadBtn.disabled=false; }
+    } finally { loadBtn.disabled=false; importBtn.disabled=false; }
   }
   async function exportExcel() {
-    if (!window.XLSX) {
-      statusEl.textContent='Library Excel belum tersedia. Periksa koneksi internet/CDN lalu refresh halaman.';
-      return;
-    }
+    try { await ensureXLSX(); } catch(err) { statusEl.textContent=`Export gagal: ${esc(err.message)}`; return; }
     const client=getClient(), {from,to}=range(), key=equipment.value, cfg=TABLES[key];
     exportBtn.disabled=true; statusEl.textContent='Menyiapkan file Excel seluruh data sesuai filter…';
     try {
@@ -143,7 +171,7 @@ export async function refreshDataExplorer(getPeriod) {
       if(!all.length) throw new Error('Tidak ada data untuk diekspor.');
       const ordered=all.map(row=>{
         const out={};
-        cfg.cols.forEach(col=>out[pretty(col)]=row[col] ?? '');
+        cfg.cols.forEach(col=>out[excelHeader(col)]=row[col] ?? '');
         return out;
       });
       const sheet=window.XLSX.utils.json_to_sheet(ordered);
@@ -156,6 +184,83 @@ export async function refreshDataExplorer(getPeriod) {
       statusEl.textContent=`Export gagal: ${err.message}`;
     } finally { exportBtn.disabled=total===0; }
   }
+  async function importExcel(file) {
+    if (!file) return;
+    importBtn.disabled = true; exportBtn.disabled = true;
+    statusEl.textContent = 'Memvalidasi file Excel…';
+    try {
+      const XLSX = await ensureXLSX();
+      const key = equipment.value, cfg = TABLES[key];
+      const expectedHeaders = cfg.cols.map(excelHeader);
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type:'array', cellDates:true });
+      const sheetName = workbook.SheetNames[0];
+      if (!sheetName) throw new Error('File Excel tidak memiliki worksheet.');
+      const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header:1, defval:'', raw:false, blankrows:false });
+      if (!matrix.length) throw new Error('Worksheet kosong.');
+      const headers = matrix[0].map(v => String(v ?? '').trim());
+      const duplicates = headers.filter((h,i) => h && headers.indexOf(h) !== i);
+      if (duplicates.length) throw new Error(`Header duplikat: ${[...new Set(duplicates)].join(', ')}.`);
+      const missing = expectedHeaders.filter(h => !headers.includes(h));
+      const extra = headers.filter(h => !expectedHeaders.includes(h));
+      if (missing.length || extra.length) {
+        const details = [];
+        if (missing.length) details.push(`Kolom wajib tidak ditemukan: ${missing.join(', ')}`);
+        if (extra.length) details.push(`Kolom tidak dikenal/tidak sesuai kategori: ${extra.join(', ')}`);
+        throw new Error(`Header Excel tidak cocok untuk kategori ${cfg.label}. ${details.join('. ')}. Gunakan file hasil Export Excel dari kategori yang sama sebagai template.`);
+      }
+      const indexByHeader = Object.fromEntries(headers.map((h,i)=>[h,i]));
+      const idIndex = indexByHeader[excelHeader('id')];
+      const editable = updateableColumns(cfg);
+      const rows = [];
+      const seenIds = new Set();
+      for (let r=1; r<matrix.length; r++) {
+        const line = matrix[r];
+        if (!line || line.every(v => String(v ?? '').trim() === '')) continue;
+        const rawId = String(line[idIndex] ?? '').trim();
+        if (!rawId || !/^\d+$/.test(rawId)) throw new Error(`ID pada baris Excel ${r+1} kosong atau tidak valid.`);
+        const id = Number(rawId);
+        if (seenIds.has(id)) throw new Error(`ID ${id} muncul lebih dari sekali (baris ${r+1}).`);
+        seenIds.add(id);
+        const payload = {};
+        for (const col of editable) {
+          const value = line[indexByHeader[excelHeader(col)]];
+          if (value === undefined || value === '') payload[col] = null;
+          else if (value instanceof Date) payload[col] = value.toISOString();
+          else payload[col] = value;
+        }
+        rows.push({ id, payload, excelRow:r+1 });
+      }
+      if (!rows.length) throw new Error('Tidak ada baris data yang dapat diimpor.');
+      const ok = window.confirm(`Anda akan memperbarui ${rows.length} record pada kategori ${cfg.label}.\n\nHanya record dengan ID yang sudah ada yang akan diperbarui. Kolom ID dan Waktu Submit tidak diubah. Lanjutkan?`);
+      if (!ok) { statusEl.textContent = 'Import dibatalkan.'; return; }
+      statusEl.textContent = `Memeriksa ${rows.length} ID dan memperbarui data…`;
+      const client = getClient();
+      // Verify all target IDs exist before making any changes.
+      const ids = rows.map(x=>x.id);
+      const { data: found, error: findError } = await client.from(key).select('id').in('id', ids);
+      if (findError) throw findError;
+      const foundIds = new Set((found || []).map(x=>Number(x.id)));
+      const notFound = ids.filter(id=>!foundIds.has(id));
+      if (notFound.length) throw new Error(`Import dibatalkan. ID tidak ditemukan pada tabel ${key}: ${notFound.slice(0,15).join(', ')}${notFound.length>15?'…':''}. Tidak ada data yang diubah.`);
+      let updated = 0;
+      for (const row of rows) {
+        const { error } = await client.from(key).update(row.payload).eq('id', row.id);
+        if (error) throw new Error(`Gagal memperbarui ID ${row.id} (baris Excel ${row.excelRow}): ${error.message}. ${updated} record sebelumnya sudah berhasil diperbarui.`);
+        updated++;
+      }
+      statusEl.textContent = `Import berhasil. ${updated.toLocaleString('id-ID')} record ${cfg.label} berhasil diperbarui.`;
+      page = 0; await loadPage();
+    } catch(err) {
+      statusEl.textContent = `Import gagal: ${err.message}`;
+      window.alert(`IMPORT EXCEL GAGAL\n\n${err.message}`);
+    } finally {
+      importBtn.disabled = false; exportBtn.disabled = total===0; importFile.value = '';
+    }
+  }
+  importBtn.addEventListener('click',()=>importFile.click());
+  importFile.addEventListener('change',()=>importExcel(importFile.files?.[0]));
+
   loadBtn.addEventListener('click',()=>{page=0;loadPage();});
   equipment.addEventListener('change',()=>{page=0;loadPage();});
   prev.addEventListener('click',()=>{if(page>0){page--;loadPage();}});
