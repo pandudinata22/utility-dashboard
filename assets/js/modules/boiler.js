@@ -38,6 +38,19 @@ function equipmentOf(row) {
 }
 function recordsFor(id) { return rows.filter(r => equipmentOf(r) === id).sort((a,b)=>dateOf(a)-dateOf(b)); }
 function latestFor(id) { return recordsFor(id).at(-1) || null; }
+// Ambil rekaman terbaru yang memiliki nilai untuk parameter tertentu.
+// Dengan demikian, baris Not Running yang berisi NULL tidak menghapus
+// nilai pengukuran terakhir yang masih tersedia.
+function latestValueFor(id, field) {
+  const data = recordsFor(id);
+  for (let i = data.length - 1; i >= 0; i--) {
+    const value = data[i][field];
+    if (value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))) {
+      return data[i];
+    }
+  }
+  return null;
+}
 function rule(field) { return limits.find(x => x.modul === MODULE && x.field === field) || null; }
 function parseRange(v) { if (typeof v === 'string') { try { v=JSON.parse(v); } catch { return null; } } return v && typeof v==='object' ? v : null; }
 function evaluate(value, r) {
@@ -60,10 +73,14 @@ function evaluate(value, r) {
 }
 const statusName = s => ({normal:'Normal',warning:'Warning',critical:'Critical',unconfigured:'Batas belum diatur'}[s]);
 const statusClass = s => `bl-${s}`;
-function overall(record) {
-  if(!record)return 'unconfigured';
-  const states=PARAMS.filter(([f])=>record[f]!=null).map(([f])=>evaluate(record[f],rule(f))).filter(s=>s!=='unconfigured');
-  return states.includes('critical')?'critical':states.includes('warning')?'warning':states.length?'normal':'unconfigured';
+function overall(id) {
+  const states = PARAMS.map(([field]) => {
+    const record = latestValueFor(id, field);
+    return record ? evaluate(record[field], rule(field)) : 'unconfigured';
+  }).filter(s => s !== 'unconfigured');
+  return states.includes('critical') ? 'critical'
+    : states.includes('warning') ? 'warning'
+    : states.length ? 'normal' : 'unconfigured';
 }
 function periodBounds(p) {
   const from=p?.from || p?.startDate || p?.start || '';
@@ -121,10 +138,13 @@ function renderShell(){
 function renderCards(){
  const host=document.getElementById('blEquipmentCards');
  host.innerHTML=EQUIPMENT.map(eq=>{
-  const r=latestFor(eq.id), state=overall(r);
+  const latest=latestFor(eq.id), state=overall(eq.id);
   return `<article class="bl-card"><div class="bl-head"><h3>${eq.label}</h3><span class="bl-badge ${statusClass(state)}">${statusName(state)}</span></div>
-  <div class="bl-metrics">${SUMMARY.map(([f,label,unit])=>`<div class="bl-metric"><small>${label}</small><strong>${r?fmt(r[f]):'—'}</strong><em>${unit}</em></div>`).join('')}</div>
-  <div class="bl-muted" style="margin-top:9px">Update: ${r?esc(new Date(stamp(r)).toLocaleString('id-ID')):'Belum ada data'}</div></article>`;
+  <div class="bl-metrics">${SUMMARY.map(([f,label,unit])=>{
+    const r=latestValueFor(eq.id,f);
+    return `<div class="bl-metric"><small>${label}</small><strong>${r?fmt(r[f]):'—'}</strong><em>${unit}</em></div>`;
+  }).join('')}</div>
+  <div class="bl-muted" style="margin-top:9px">Update status: ${latest?esc(new Date(stamp(latest)).toLocaleString('id-ID')):'Belum ada data'}</div></article>`;
  }).join('');
 }
 function drawTrend(){
@@ -165,12 +185,12 @@ function drawOperation(){
 function renderThreshold(){
  const host=document.getElementById('blThresholdCards');
  host.innerHTML=EQUIPMENT.map(eq=>{
-  const r=latestFor(eq.id);
+  const latest=latestFor(eq.id);
   const body=PARAMS.map(([f,label,unit])=>{
-   const value=r?.[f], st=evaluate(value,rule(f));
+   const r=latestValueFor(eq.id,f), value=r?.[f], st=evaluate(value,rule(f));
    return `<tr><td>${label}</td><td>${value==null?'—':`${fmt(value)} ${unit}`}</td><td><span class="bl-badge ${statusClass(st)}">${statusName(st)}</span></td></tr>`;
   }).join('');
-  return `<article class="bl-card"><div class="bl-head"><h3>${eq.label}</h3><span class="bl-muted">${r?esc(new Date(stamp(r)).toLocaleString('id-ID')):'Belum ada data'}</span></div><div class="bl-table-wrap"><table class="bl-table"><thead><tr><th>Parameter</th><th>Nilai</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div></article>`;
+  return `<article class="bl-card"><div class="bl-head"><h3>${eq.label}</h3><span class="bl-muted">Status terbaru: ${latest?esc(new Date(stamp(latest)).toLocaleString('id-ID')):'Belum ada data'}</span></div><div class="bl-table-wrap"><table class="bl-table"><thead><tr><th>Parameter</th><th>Nilai</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div></article>`;
  }).join('');
 }
 async function load(p={}){
