@@ -154,28 +154,35 @@ export async function refreshDataInput() {
   async function updateHistoricalExamples(key, client) {
     const cfg = TABLES[key];
     if (!cfg) return;
-    let query = client.from(cfg.table).select('*').order('waktu_submit', {ascending:false}).limit(1);
     const unitField = form.elements.unit;
-    if (unitField && unitField.value) query = query.eq('unit', unitField.value);
-    const {data,error} = await query;
-    if (error) {
-      fieldsBox.querySelectorAll('input[inputmode="decimal"]').forEach(el => {
-        el.placeholder = 'Belum ada contoh historis';
-      });
-      return;
-    }
-    const latest = data?.[0] || null;
-    fieldsBox.querySelectorAll('input[inputmode="decimal"]').forEach(el => {
-      const value = latest?.[el.name];
-      if (value === null || value === undefined || value === '') {
-        el.placeholder = 'Belum ada data historis';
-        return;
+    const selectedUnit = unitField?.value || '';
+    const numericFields = cfg.fields.filter(field => isNumeric(field));
+    await Promise.all(numericFields.map(async field => {
+      const input = form.elements[field];
+      if (!input) return;
+      try {
+        let query = client.from(cfg.table)
+          .select(`${field},waktu_submit`)
+          .not(field, 'is', null)
+          .order('waktu_submit', { ascending: false, nullsFirst: false })
+          .limit(1);
+        if (selectedUnit && cfg.fields.includes('unit')) query = query.eq('unit', selectedUnit);
+        const { data, error } = await query;
+        if (error) throw error;
+        const value = data?.[0]?.[field];
+        if (value === null || value === undefined || value === '') {
+          input.placeholder = 'Belum ada data historis';
+          return;
+        }
+        const number = Number(value);
+        input.placeholder = Number.isFinite(number)
+          ? String(number).replace('.', ',')
+          : 'Belum ada data historis';
+      } catch (error) {
+        input.placeholder = 'Gagal memuat contoh';
+        console.warn(`Gagal mengambil contoh historis ${cfg.table}.${field}:`, error);
       }
-      const number = Number(value);
-      el.placeholder = Number.isFinite(number)
-        ? String(number).replace('.', ',')
-        : 'Belum ada data historis';
-    });
+    }));
   }
 
   async function buildForm(key) {
