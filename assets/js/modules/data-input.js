@@ -1,3 +1,4 @@
+
 import { getClient } from '../services/supabase-client.js';
 
 const TABLES = {
@@ -215,15 +216,19 @@ export async function refreshDataInput() {
   }
 
   async function buildForm(key) {
-    fieldsBox.innerHTML=''; save.disabled=true;
+    fieldsBox.innerHTML='';
+    save.disabled=true;
     if(!key) return;
+
     const cfg=TABLES[key], client=getClient();
     status.textContent='Memuat referensi dropdown dari database…';
+
     try {
       let picOptions=[];
       const {data:picData,error:picError}=await client.from('master_pic').select('nama').eq('aktif',true).order('nama');
       if(picError) throw picError;
       picOptions=(picData||[]).map(x=>x.nama).filter(Boolean);
+
       const fields=[];
       for(const field of cfg.fields) {
         let options=null;
@@ -248,6 +253,7 @@ export async function refreshDataInput() {
         else if(!isNumeric(field)) options=await getOptions(client,cfg.table,field);
         fields.push({field,options});
       }
+
       fieldsBox.innerHTML=fields.map(({field,options})=>{
         const label=human(field), u=unit(field);
         let control='';
@@ -260,76 +266,168 @@ export async function refreshDataInput() {
         }
         return `<label class="di-field"><span class="di-field-label">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}</span>${control}</label>`;
       }).join('');
+
       updateAutoTime();
       const unitSelect = form.elements.unit;
       if (unitSelect) unitSelect.addEventListener('change', () => updateHistoricalExamples(key, client));
       await updateHistoricalExamples(key, client);
+
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(updateAutoTime, 30000);
+
       const noOptions=fields.filter(x=>x.options && !x.options.length && !['shift'].includes(x.field));
       save.disabled=noOptions.length>0;
-      status.textContent=noOptions.length?`Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x=>x.field).join(', ')}.`:`${cfg.title}: ${fields.length} field wajib diisi. Dropdown menggunakan data aktual tabel.`;
+      status.textContent=noOptions.length
+        ? `Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x=>x.field).join(', ')}.`
+        : `${cfg.title}: ${fields.length} field wajib diisi. Dropdown menggunakan data aktual tabel.`;
     } catch(err) {
       status.textContent=`Gagal memuat referensi database: ${err.message}`;
       fieldsBox.innerHTML='';
     }
   }
+
   form.addEventListener('submit', async ev=>{
     ev.preventDefault();
     const key=category.value, cfg=TABLES[key], client=getClient();
     if(!cfg) return;
-    save.disabled=true; status.textContent='Memvalidasi dan menyimpan data…';
+
+    save.disabled=true;
+    status.textContent='Memvalidasi dan menyimpan data…';
+
     try {
       const payload={};
+
+      // Ambil batas validasi frekuensi N2 langsung dari Master Batas.
+      let n2FrequencyLimits = {};
+
+      if (key === 'n2_generator') {
+        const { data: limits, error: limitsError } = await client
+          .from('master_batas')
+          .select('field, min_valid, max_valid')
+          .eq('modul', 'n2')
+          .in('field', ['freq_min_hz', 'freq_max_hz']);
+
+        if (limitsError) throw limitsError;
+
+        for (const limit of (limits || [])) {
+          n2FrequencyLimits[limit.field] = limit;
+        }
+
+        for (const field of ['freq_min_hz', 'freq_max_hz']) {
+          if (!n2FrequencyLimits[field]) {
+            throw new Error(`Batas ${human(field)} belum tersedia di Master Batas (modul n2).`);
+          }
+        }
+      }
+
       for(const field of cfg.fields) {
         const el=form.elements[field];
-        if(!el || !String(el.value).trim()) throw new Error(`Field ${human(field)} wajib diisi.`);
+        if(!el || !String(el.value).trim()) {
+          throw new Error(`Field ${human(field)} wajib diisi.`);
+        }
+
         if(isNumeric(field)) {
           const raw=String(el.value).trim();
-          if(!/^\d+(,\d+)?$/.test(raw)) throw new Error(`${human(field)} harus angka. Gunakan koma untuk desimal (contoh 12,5) dan tanpa pemisah ribuan (contoh 1500).`);
+
+          if(!/^\d+(,\d+)?$/.test(raw)) {
+            throw new Error(`${human(field)} harus angka. Gunakan koma untuk desimal (contoh 12,5) dan tanpa pemisah ribuan (contoh 1500).`);
+          }
+
           payload[field]=Number(raw.replace(',','.'));
-          if(!Number.isFinite(payload[field]) || payload[field]<0) throw new Error(`${human(field)} tidak boleh minus dan harus berupa angka valid.`);
+
+          if(!Number.isFinite(payload[field]) || payload[field]<0) {
+            throw new Error(`${human(field)} tidak boleh minus dan harus berupa angka valid.`);
+          }
         } else {
           payload[field]=el.value;
         }
+
         const n=payload[field];
+
         if(key==='kompresor') {
-          if(field==='running_hour' && (n<1000 || n>30000)) throw new Error('Running Hour harus antara 1000 sampai 30000 jam.');
-          if((field==='suhu_motor_c' || field==='suhu_oli_c') && (n<20 || n>100)) throw new Error(`${human(field)} harus antara 20 sampai 100 °C.`);
+          if(field==='running_hour' && (n<1000 || n>30000)) {
+            throw new Error('Running Hour harus antara 1000 sampai 30000 jam.');
+          }
+          if((field==='suhu_motor_c' || field==='suhu_oli_c') && (n<20 || n>100)) {
+            throw new Error(`${human(field)} harus antara 20 sampai 100 °C.`);
+          }
         }
+
         if(key==='n2_generator') {
-          if(field==='suhu_unit_c' && (n<20 || n>100)) throw new Error('Suhu Unit harus antara 20 sampai 100 °C.');
-          if((field==='freq_min_hz' || field==='freq_max_hz') && n>100) throw new Error('Frekuensi maksimum input adalah 100 Hz.');
-          if((field==='suhu_h_c' || field==='suhu_l_c') && n>100) throw new Error('Suhu H dan Suhu L maksimum 100 °C.');
-          if(field==='purity_pct' && (n<50 || n>100)) throw new Error('Purity harus antara 50 sampai 100%.');
-          if(field==='suhu_area_c' && (n<20 || n>100)) throw new Error('Suhu Area harus antara 20 sampai 100 °C.');
+          if(field==='suhu_unit_c' && (n<20 || n>100)) {
+            throw new Error('Suhu Unit harus antara 20 sampai 100 °C.');
+          }
+
+          if(field==='freq_min_hz' || field==='freq_max_hz') {
+            const limit = n2FrequencyLimits[field];
+
+            if(limit.min_valid !== null && limit.min_valid !== undefined && n < Number(limit.min_valid)) {
+              throw new Error(`${human(field)} minimal ${limit.min_valid} Hz sesuai Master Batas.`);
+            }
+
+            if(limit.max_valid !== null && limit.max_valid !== undefined && n > Number(limit.max_valid)) {
+              throw new Error(`${human(field)} maksimal ${limit.max_valid} Hz sesuai Master Batas.`);
+            }
+          }
+
+          if((field==='suhu_h_c' || field==='suhu_l_c') && n>100) {
+            throw new Error('Suhu H dan Suhu L maksimum 100 °C.');
+          }
+          if(field==='purity_pct' && (n<50 || n>100)) {
+            throw new Error('Purity harus antara 50 sampai 100%.');
+          }
+          if(field==='suhu_area_c' && (n<20 || n>100)) {
+            throw new Error('Suhu Area harus antara 20 sampai 100 °C.');
+          }
         }
-        if(key==='wtp' && ['level_ro1_pct','level_ro2_pct','level_ro_gd4_pct'].includes(field) && n>100) throw new Error(`${human(field)} harus antara 0 sampai 100%.`);
+
+        if(key==='wtp' && ['level_ro1_pct','level_ro2_pct','level_ro_gd4_pct'].includes(field) && n>100) {
+          throw new Error(`${human(field)} harus antara 0 sampai 100%.`);
+        }
       }
+
       const derived=DERIVED[key];
+
       if(derived) {
         const selectCols=derived.meter.join(',');
-        const {data:prevRows,error}=await client.from(cfg.table).select(selectCols).order('waktu_submit',{ascending:false}).limit(1);
+        const {data:prevRows,error}=await client.from(cfg.table)
+          .select(selectCols)
+          .order('waktu_submit',{ascending:false})
+          .limit(1);
+
         if(error) throw error;
+
         const previous=prevRows?.[0]||null;
         let total=0;
+
         derived.meter.forEach((meter,i)=>{
           const current=Number(payload[meter]);
           const old=previous?Number(previous[meter] ?? current):current;
-          if(previous && current<old) throw new Error(`Pembacaan ${human(meter)} (${current}) lebih kecil dari data sebelumnya (${old}). Simpan dibatalkan; periksa kemungkinan reset/rollover meter.`);
+
+          if(previous && current<old) {
+            throw new Error(`Pembacaan ${human(meter)} (${current}) lebih kecil dari data sebelumnya (${old}). Simpan dibatalkan; periksa kemungkinan reset/rollover meter.`);
+          }
+
           const usage=previous?current-old:0;
-          payload[derived.usage[i]]=usage; total+=usage;
+          payload[derived.usage[i]]=usage;
+          total+=usage;
         });
+
         if(derived.total) payload[derived.total]=total;
         if(!previous) status.textContent='Data pertama dianggap baseline; pemakaian otomatis dicatat 0.';
       }
+
       const {error}=await client.from(cfg.table).insert(payload);
       if(error) throw error;
+
       status.textContent='Data berhasil disimpan.';
       form.reset();
       updateAutoTime();
+
     } catch(err) {
       status.textContent=`Gagal menyimpan: ${err.message}`;
-    } finally { save.disabled=false; }
+    } finally {
+      save.disabled=false;
+    }
   });
 }
