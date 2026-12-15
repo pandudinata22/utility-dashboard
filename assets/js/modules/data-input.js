@@ -1,4 +1,3 @@
-
 import { getClient } from '../services/supabase-client.js';
 
 const TABLES = {
@@ -117,13 +116,16 @@ export async function refreshDataInput() {
       </div>
       <form id="di-form"><div id="di-fields" class="di-form-grid"></div><div class="di-actions" style="margin-top:22px;display:flex;gap:10px;align-items:center"><button class="btn-primary" type="submit" id="di-save" disabled>Simpan Data</button><button class="btn-light" type="reset">Reset</button></div></form>
     </section>`;
+
   const category = root.querySelector('#di-category');
   const fieldsBox = root.querySelector('#di-fields');
   const form = root.querySelector('#di-form');
   const status = root.querySelector('#di-status');
   const save = root.querySelector('#di-save');
+
   const periodBar = document.querySelector('.filter-bar');
   if (periodBar) periodBar.style.display = 'none';
+
   if (!window.__diPeriodVisibilityBound) {
     window.__diPeriodVisibilityBound = true;
     document.addEventListener('click', event => {
@@ -133,33 +135,49 @@ export async function refreshDataInput() {
       if (bar) bar.style.display = nav.dataset.page === 'input' ? 'none' : '';
     });
   }
+
   category.addEventListener('change', () => buildForm(category.value));
+
   let clockTimer = null;
+
   function updateAutoTime() {
     const now = new Date();
     const pad = n => String(n).padStart(2,'0');
     const dateEl = form.elements.tanggal;
     const timeEl = form.elements.jam;
     const shiftEl = form.elements.shift;
+
     if (!dateEl || !timeEl || !shiftEl) return;
+
     dateEl.value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
     timeEl.value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
     const h = now.getHours();
     shiftEl.value = h >= 7 && h < 15 ? '1' : h >= 15 && h < 23 ? '2' : '3';
   }
+
   async function getOptions(client, table, field) {
     const {data,error}=await client.from(table).select(field).not(field,'is',null).limit(1000);
     if(error) throw error;
-    return [...new Set((data||[]).map(r=>r[field]).filter(v=>v!==null && String(v).trim()!=='' ).map(String))].sort((a,b)=>a.localeCompare(b,'id'));
+
+    return [...new Set((data||[])
+      .map(r=>r[field])
+      .filter(v=>v!==null && String(v).trim()!=='')
+      .map(String))]
+      .sort((a,b)=>a.localeCompare(b,'id'));
   }
+
   function n2UnitKey(value) {
     const text = String(value || '').trim().toUpperCase();
     const siteMatch = text.match(/GD\\s*\\.?\\s*([46])/i);
     const generatorMatch = text.match(/GENERATOR\\s*0?([12])/i);
+
     if (siteMatch && generatorMatch) return `GD${siteMatch[1]}_L${generatorMatch[1]}`;
+
     const compact = text.replace(/[_-]/g, ' ');
     const gd = compact.match(/GD\\s*\\.?\\s*([46])/i)?.[1];
     const line = compact.match(/(?:LINE|L)\\s*0?([12])/i)?.[1];
+
     if (gd && line) return `GD${gd}_L${line}`;
     return null;
   }
@@ -171,14 +189,18 @@ export async function refreshDataInput() {
   async function updateHistoricalExamples(key, client) {
     const cfg = TABLES[key];
     if (!cfg) return;
+
     const unitField = form.elements.unit;
     const selectedUnit = unitField?.value || '';
     const numericFields = cfg.fields.filter(field => isNumeric(field));
+
     await Promise.all(numericFields.map(async field => {
       const input = form.elements[field];
       if (!input) return;
+
       try {
         let value = null;
+
         if (key === 'n2_generator' && selectedUnit) {
           const targetUnit = selectedN2UnitKey(selectedUnit);
           const { data, error } = await client.from(cfg.table)
@@ -186,7 +208,9 @@ export async function refreshDataInput() {
             .not(field, 'is', null)
             .order('waktu_submit', { ascending: false, nullsFirst: false })
             .limit(1000);
+
           if (error) throw error;
+
           const match = (data || []).find(row => n2UnitKey(row.unit) === targetUnit);
           value = match?.[field];
         } else {
@@ -195,19 +219,25 @@ export async function refreshDataInput() {
             .not(field, 'is', null)
             .order('waktu_submit', { ascending: false, nullsFirst: false })
             .limit(1);
+
           if (selectedUnit && cfg.fields.includes('unit')) query = query.eq('unit', selectedUnit);
+
           const { data, error } = await query;
           if (error) throw error;
+
           value = data?.[0]?.[field];
         }
+
         if (value === null || value === undefined || value === '') {
           input.placeholder = 'Belum ada data historis';
           return;
         }
+
         const number = Number(value);
         input.placeholder = Number.isFinite(number)
           ? String(number).replace('.', ',')
           : 'Belum ada data historis';
+
       } catch (error) {
         input.placeholder = 'Gagal memuat contoh';
         console.warn(`Gagal mengambil contoh historis ${cfg.table}.${field}:`, error);
@@ -216,92 +246,152 @@ export async function refreshDataInput() {
   }
 
   async function buildForm(key) {
-    fieldsBox.innerHTML='';
-    save.disabled=true;
-    if(!key) return;
+    fieldsBox.innerHTML = '';
+    save.disabled = true;
 
-    const cfg=TABLES[key], client=getClient();
-    status.textContent='Memuat referensi dropdown dari database…';
+    if (!key) {
+      status.textContent = 'Pilih kategori untuk menampilkan field database.';
+      return;
+    }
+
+    const cfg = TABLES[key];
+    if (!cfg) return;
+
+    status.textContent = 'Menghubungkan ke database dan memuat referensi dropdown…';
 
     try {
-      let picOptions=[];
-      const {data:picData,error:picError}=await client.from('master_pic').select('nama').eq('aktif',true).order('nama');
-      if(picError) throw picError;
-      picOptions=(picData||[]).map(x=>x.nama).filter(Boolean);
+      // Inisialisasi client di dalam try agar error koneksi tertangani dan tampil di status.
+      const client = getClient();
 
-      const fields=[];
-      for(const field of cfg.fields) {
-        let options=null;
-        if(field==='shift') options=['1','2','3'];
-        else if(field==='pic') options=picOptions;
-        else if(key==='kompresor' && field==='unit') options=[
-          'Air Compressor 04 GD.4','Air Compressor 01 GD.6','Air Compressor 02 GD.7','Air Compressor 03 GD.7'
+      let picOptions = [];
+      const {data:picData,error:picError} = await client
+        .from('master_pic')
+        .select('nama')
+        .eq('aktif', true)
+        .order('nama');
+
+      if (picError) throw picError;
+
+      picOptions = (picData || []).map(x => x.nama).filter(Boolean);
+
+      const fields = [];
+
+      for (const field of cfg.fields) {
+        let options = null;
+
+        if (field === 'shift') options = ['1','2','3'];
+        else if (field === 'pic') options = picOptions;
+        else if (key === 'kompresor' && field === 'unit') options = [
+          'Air Compressor 04 GD.4',
+          'Air Compressor 01 GD.6',
+          'Air Compressor 02 GD.7',
+          'Air Compressor 03 GD.7'
         ];
-        else if(key==='kompresor' && field==='mode') options=['IDLE','LOAD','OFF'];
-        else if(key==='n2_generator' && field==='unit') options=[
-          'N2 GD 4 Line 1','N2 GD 4 Line 2','N2 GD 6 Line 1','N2 GD 6 Line 2'
+        else if (key === 'kompresor' && field === 'mode') options = ['IDLE','LOAD','OFF'];
+        else if (key === 'n2_generator' && field === 'unit') options = [
+          'N2 GD 4 Line 1',
+          'N2 GD 4 Line 2',
+          'N2 GD 6 Line 1',
+          'N2 GD 6 Line 2'
         ];
-        else if(key==='n2_generator' && field==='status') options=['Running','Idle','Off'];
-        else if(key==='boiler' && field==='unit') options=[
-          {value:'Boiler 1',label:'Boiler 1 (2 T)'},{value:'Boiler 2',label:'Boiler 2 (2.5 T)'}
+        else if (key === 'n2_generator' && field === 'status') options = ['Running','Idle','Off'];
+        else if (key === 'boiler' && field === 'unit') options = [
+          {value:'Boiler 1',label:'Boiler 1 (2 T)'},
+          {value:'Boiler 2',label:'Boiler 2 (2.5 T)'}
         ];
-        else if(key==='boiler' && field==='status') options=['Running','Idle','OFF'];
-        else if(key==='boiler' && field==='cleaning_strainer') options=['Sudah','Belum'];
-        else if(key==='wtp' && (field==='air_backwash_before' || field==='air_backwash_after')) options=['Keruh','Jernih'];
-        else if(key==='lvmdp' && ['l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a','l555_balance_v','l555_balance_a'].includes(field)) options=['Ya','Tidak'];
-        else if(field==='tanggal' || field==='jam') options=null;
-        else if(!isNumeric(field)) options=await getOptions(client,cfg.table,field);
+        else if (key === 'boiler' && field === 'status') options = ['Running','Idle','OFF'];
+        else if (key === 'boiler' && field === 'cleaning_strainer') options = ['Sudah','Belum'];
+        else if (key === 'wtp' && (field === 'air_backwash_before' || field === 'air_backwash_after')) options = ['Keruh','Jernih'];
+        else if (key === 'lvmdp' && ['l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a','l555_balance_v','l555_balance_a'].includes(field)) options = ['Ya','Tidak'];
+        else if (field === 'tanggal' || field === 'jam') options = null;
+        else if (!isNumeric(field)) options = await getOptions(client, cfg.table, field);
+
         fields.push({field,options});
       }
 
-      fieldsBox.innerHTML=fields.map(({field,options})=>{
-        const label=human(field), u=unit(field);
-        let control='';
-        if(field==='tanggal') control=`<input name="${field}" type="date" required readonly aria-readonly="true">`;
-        else if(field==='jam') control=`<input name="${field}" type="time" required readonly aria-readonly="true">`;
-        else if(field==='shift') control=`<input name="${field}" type="text" required readonly aria-readonly="true">`;
-        else if(options) control=`<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v=>{const value=typeof v==='object'?v.value:v;const label=typeof v==='object'?v.label:(key==='kompresor' && field==='unit'?({'Air Compressor 04 GD.4':'Comp 4','Air Compressor 01 GD.6':'Comp 6','Air Compressor 02 GD.7':'Comp 7.1','Air Compressor 03 GD.7':'Comp 7.2'}[v]||v):v);return `<option value="${esc(value)}">${esc(label)}</option>`;}).join('')}</select>${options.length?'':`<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
-        else {
-          control=`<input name="${field}" type="text" inputmode="decimal" autocomplete="off" placeholder="Memuat contoh historis…" required>`;
+      fieldsBox.innerHTML = fields.map(({field,options}) => {
+        const label = human(field);
+        const u = unit(field);
+        let control = '';
+
+        if (field === 'tanggal') {
+          control = `<input name="${field}" type="date" required readonly aria-readonly="true">`;
+        } else if (field === 'jam') {
+          control = `<input name="${field}" type="time" required readonly aria-readonly="true">`;
+        } else if (field === 'shift') {
+          control = `<input name="${field}" type="text" required readonly aria-readonly="true">`;
+        } else if (options) {
+          control = `<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v => {
+            const value = typeof v === 'object' ? v.value : v;
+            const optionLabel = typeof v === 'object'
+              ? v.label
+              : (key === 'kompresor' && field === 'unit'
+                ? ({
+                    'Air Compressor 04 GD.4':'Comp 4',
+                    'Air Compressor 01 GD.6':'Comp 6',
+                    'Air Compressor 02 GD.7':'Comp 7.1',
+                    'Air Compressor 03 GD.7':'Comp 7.2'
+                  }[v] || v)
+                : v);
+
+            return `<option value="${esc(value)}">${esc(optionLabel)}</option>`;
+          }).join('')}</select>${options.length ? '' : `<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
+        } else {
+          control = `<input name="${field}" type="text" inputmode="decimal" autocomplete="off" placeholder="Memuat contoh historis…" required>`;
         }
-        return `<label class="di-field"><span class="di-field-label">${esc(label)}${u?` <span class="di-unit">(${esc(u)})</span>`:''}</span>${control}</label>`;
+
+        return `<label class="di-field"><span class="di-field-label">${esc(label)}${u ? ` <span class="di-unit">(${esc(u)})</span>` : ''}</span>${control}</label>`;
       }).join('');
 
       updateAutoTime();
+
       const unitSelect = form.elements.unit;
-      if (unitSelect) unitSelect.addEventListener('change', () => updateHistoricalExamples(key, client));
+      if (unitSelect) {
+        unitSelect.addEventListener('change', () => updateHistoricalExamples(key, client));
+      }
+
       await updateHistoricalExamples(key, client);
 
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(updateAutoTime, 30000);
 
-      const noOptions=fields.filter(x=>x.options && !x.options.length && !['shift'].includes(x.field));
-      save.disabled=noOptions.length>0;
-      status.textContent=noOptions.length
-        ? `Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x=>x.field).join(', ')}.`
+      const noOptions = fields.filter(x => x.options && !x.options.length && !['shift'].includes(x.field));
+      save.disabled = noOptions.length > 0;
+
+      status.textContent = noOptions.length
+        ? `Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x => x.field).join(', ')}.`
         : `${cfg.title}: ${fields.length} field wajib diisi. Dropdown menggunakan data aktual tabel.`;
-    } catch(err) {
-      status.textContent=`Gagal memuat referensi database: ${err.message}`;
-      fieldsBox.innerHTML='';
+
+    } catch (err) {
+      status.textContent = `Gagal memuat referensi database: ${err?.message || err}`;
+      fieldsBox.innerHTML = '';
     }
   }
 
-  form.addEventListener('submit', async ev=>{
+  form.addEventListener('submit', async ev => {
     ev.preventDefault();
-    const key=category.value, cfg=TABLES[key], client=getClient();
-    if(!cfg) return;
 
-    save.disabled=true;
-    status.textContent='Memvalidasi dan menyimpan data…';
+    const key = category.value;
+    const cfg = TABLES[key];
+
+    if (!cfg) {
+      status.textContent = 'Pilih kategori terlebih dahulu.';
+      return;
+    }
+
+    save.disabled = true;
+    status.textContent = 'Menghubungkan ke database, memvalidasi, dan menyimpan data…';
 
     try {
-      const payload={};
+      // Inisialisasi client di dalam try agar error koneksi tertangani.
+      const client = getClient();
+      const payload = {};
 
       // Ambil batas validasi frekuensi N2 langsung dari Master Batas.
       let n2FrequencyLimits = {};
 
       if (key === 'n2_generator') {
-        const { data: limits, error: limitsError } = await client
+        const {data:limits,error:limitsError} = await client
           .from('master_batas')
           .select('field, min_valid, max_valid')
           .eq('modul', 'n2')
@@ -320,114 +410,118 @@ export async function refreshDataInput() {
         }
       }
 
-      for(const field of cfg.fields) {
-        const el=form.elements[field];
-        if(!el || !String(el.value).trim()) {
+      for (const field of cfg.fields) {
+        const el = form.elements[field];
+
+        if (!el || !String(el.value).trim()) {
           throw new Error(`Field ${human(field)} wajib diisi.`);
         }
 
-        if(isNumeric(field)) {
-          const raw=String(el.value).trim();
+        if (isNumeric(field)) {
+          const raw = String(el.value).trim();
 
-          if(!/^\d+(,\d+)?$/.test(raw)) {
+          if (!/^\d+(,\d+)?$/.test(raw)) {
             throw new Error(`${human(field)} harus angka. Gunakan koma untuk desimal (contoh 12,5) dan tanpa pemisah ribuan (contoh 1500).`);
           }
 
-          payload[field]=Number(raw.replace(',','.'));
+          payload[field] = Number(raw.replace(',', '.'));
 
-          if(!Number.isFinite(payload[field]) || payload[field]<0) {
+          if (!Number.isFinite(payload[field]) || payload[field] < 0) {
             throw new Error(`${human(field)} tidak boleh minus dan harus berupa angka valid.`);
           }
         } else {
-          payload[field]=el.value;
+          payload[field] = el.value;
         }
 
-        const n=payload[field];
+        const n = payload[field];
 
-        if(key==='kompresor') {
-          if(field==='running_hour' && (n<1000 || n>30000)) {
+        if (key === 'kompresor') {
+          if (field === 'running_hour' && (n < 1000 || n > 30000)) {
             throw new Error('Running Hour harus antara 1000 sampai 30000 jam.');
           }
-          if((field==='suhu_motor_c' || field==='suhu_oli_c') && (n<20 || n>100)) {
+
+          if ((field === 'suhu_motor_c' || field === 'suhu_oli_c') && (n < 20 || n > 100)) {
             throw new Error(`${human(field)} harus antara 20 sampai 100 °C.`);
           }
         }
 
-        if(key==='n2_generator') {
-          if(field==='suhu_unit_c' && (n<20 || n>100)) {
+        if (key === 'n2_generator') {
+          if (field === 'suhu_unit_c' && (n < 20 || n > 100)) {
             throw new Error('Suhu Unit harus antara 20 sampai 100 °C.');
           }
 
-          if(field==='freq_min_hz' || field==='freq_max_hz') {
+          if (field === 'freq_min_hz' || field === 'freq_max_hz') {
             const limit = n2FrequencyLimits[field];
 
-            if(limit.min_valid !== null && limit.min_valid !== undefined && n < Number(limit.min_valid)) {
+            if (limit.min_valid !== null && limit.min_valid !== undefined && n < Number(limit.min_valid)) {
               throw new Error(`${human(field)} minimal ${limit.min_valid} Hz sesuai Master Batas.`);
             }
 
-            if(limit.max_valid !== null && limit.max_valid !== undefined && n > Number(limit.max_valid)) {
+            if (limit.max_valid !== null && limit.max_valid !== undefined && n > Number(limit.max_valid)) {
               throw new Error(`${human(field)} maksimal ${limit.max_valid} Hz sesuai Master Batas.`);
             }
           }
 
-          if((field==='suhu_h_c' || field==='suhu_l_c') && n>100) {
+          if ((field === 'suhu_h_c' || field === 'suhu_l_c') && n > 100) {
             throw new Error('Suhu H dan Suhu L maksimum 100 °C.');
           }
-          if(field==='purity_pct' && (n<50 || n>100)) {
+
+          if (field === 'purity_pct' && (n < 50 || n > 100)) {
             throw new Error('Purity harus antara 50 sampai 100%.');
           }
-          if(field==='suhu_area_c' && (n<20 || n>100)) {
+
+          if (field === 'suhu_area_c' && (n < 20 || n > 100)) {
             throw new Error('Suhu Area harus antara 20 sampai 100 °C.');
           }
         }
 
-        if(key==='wtp' && ['level_ro1_pct','level_ro2_pct','level_ro_gd4_pct'].includes(field) && n>100) {
+        if (key === 'wtp' && ['level_ro1_pct','level_ro2_pct','level_ro_gd4_pct'].includes(field) && n > 100) {
           throw new Error(`${human(field)} harus antara 0 sampai 100%.`);
         }
       }
 
-      const derived=DERIVED[key];
+      const derived = DERIVED[key];
 
-      if(derived) {
-        const selectCols=derived.meter.join(',');
-        const {data:prevRows,error}=await client.from(cfg.table)
+      if (derived) {
+        const selectCols = derived.meter.join(',');
+        const {data:prevRows,error} = await client.from(cfg.table)
           .select(selectCols)
-          .order('waktu_submit',{ascending:false})
+          .order('waktu_submit', {ascending:false})
           .limit(1);
 
-        if(error) throw error;
+        if (error) throw error;
 
-        const previous=prevRows?.[0]||null;
-        let total=0;
+        const previous = prevRows?.[0] || null;
+        let total = 0;
 
-        derived.meter.forEach((meter,i)=>{
-          const current=Number(payload[meter]);
-          const old=previous?Number(previous[meter] ?? current):current;
+        derived.meter.forEach((meter,i) => {
+          const current = Number(payload[meter]);
+          const old = previous ? Number(previous[meter] ?? current) : current;
 
-          if(previous && current<old) {
+          if (previous && current < old) {
             throw new Error(`Pembacaan ${human(meter)} (${current}) lebih kecil dari data sebelumnya (${old}). Simpan dibatalkan; periksa kemungkinan reset/rollover meter.`);
           }
 
-          const usage=previous?current-old:0;
-          payload[derived.usage[i]]=usage;
-          total+=usage;
+          const usage = previous ? current - old : 0;
+          payload[derived.usage[i]] = usage;
+          total += usage;
         });
 
-        if(derived.total) payload[derived.total]=total;
-        if(!previous) status.textContent='Data pertama dianggap baseline; pemakaian otomatis dicatat 0.';
+        if (derived.total) payload[derived.total] = total;
+        if (!previous) status.textContent = 'Data pertama dianggap baseline; pemakaian otomatis dicatat 0.';
       }
 
-      const {error}=await client.from(cfg.table).insert(payload);
-      if(error) throw error;
+      const {error} = await client.from(cfg.table).insert(payload);
+      if (error) throw error;
 
-      status.textContent='Data berhasil disimpan.';
+      status.textContent = 'Data berhasil disimpan.';
       form.reset();
       updateAutoTime();
 
-    } catch(err) {
-      status.textContent=`Gagal menyimpan: ${err.message}`;
+    } catch (err) {
+      status.textContent = `Gagal menyimpan: ${err?.message || err}`;
     } finally {
-      save.disabled=false;
+      save.disabled = false;
     }
   });
 }
