@@ -1,3 +1,4 @@
+
 import { getClient } from '../services/supabase-client.js';
 
 const TABLES = {
@@ -72,19 +73,44 @@ const LABELS = {
 };
 
 const DERIVED = {
-  air: { meter:['meter_sibel1','meter_sibel2','meter_sibel3','meter_sibel4','meter_sibel5','meter_sibel6'], usage:['pakai_sibel1','pakai_sibel2','pakai_sibel3','pakai_sibel4','pakai_sibel5','pakai_sibel6'], total:'total_pakai' },
-  energi: { meter:['kwh_147_wbp','kwh_147_lwbp','kwh_197_wbp','kwh_197_lwbp','kwh_555_wbp','kwh_555_lwbp'], usage:['pakai_147_wbp','pakai_147_lwbp','pakai_197_wbp','pakai_197_lwbp','pakai_555_wbp','pakai_555_lwbp'] },
-  gas: { meter:['evc_gd67_m3','evc_gd4_m3'], usage:['pakai_gd67_m3','pakai_gd4_m3'] }
+  air: {
+    meter:['meter_sibel1','meter_sibel2','meter_sibel3','meter_sibel4','meter_sibel5','meter_sibel6'],
+    usage:['pakai_sibel1','pakai_sibel2','pakai_sibel3','pakai_sibel4','pakai_sibel5','pakai_sibel6'],
+    total:'total_pakai'
+  },
+  energi: {
+    meter:['kwh_147_wbp','kwh_147_lwbp','kwh_197_wbp','kwh_197_lwbp','kwh_555_wbp','kwh_555_lwbp'],
+    usage:['pakai_147_wbp','pakai_147_lwbp','pakai_197_wbp','pakai_197_lwbp','pakai_555_wbp','pakai_555_lwbp']
+  },
+  gas: {
+    meter:['evc_gd67_m3','evc_gd4_m3'],
+    usage:['pakai_gd67_m3','pakai_gd4_m3']
+  }
 };
 
 const human = key => LABELS[key]?.[0] || key.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 const unit = key => LABELS[key]?.[1] || '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const isNumeric = key => !['tanggal','jam','shift','pic','unit','mode','status','status_wtp','cleaning_strainer','chemical','blowdown','backwash_mmf','regenerasi_softener','cip','uv','lokasi','lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','dokumentasi','indikator_suhu_oli','bunyi_abnormal','bocor_oli','alarm','indikator_humidity_temp','t630_level_oli','t630_bocor','t2000_level_oli','t2000_bocor'].includes(key);
+
+// Daftar dropdown eksplisit.
+// Semua field di sini tidak akan diproses sebagai angka.
+const DROPDOWN_FIELDS = new Set([
+  'tanggal','jam','shift','pic','unit','mode','status','status_wtp',
+  'cleaning_strainer','chemical','blowdown','backwash_mmf',
+  'air_backwash_before','air_backwash_after','regenerasi_softener','cip','uv',
+  'indikator_suhu_oli','bunyi_abnormal','bocor_oli','alarm','indikator_humidity_temp',
+  'l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a',
+  'l555_balance_v','l555_balance_a','t630_level_oli','t630_bocor',
+  't2000_level_oli','t2000_bocor','lokasi','lantai_bersih',
+  'tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','dokumentasi'
+]);
+
+const isNumeric = key => !DROPDOWN_FIELDS.has(key);
 
 export async function refreshDataInput() {
   const root = document.getElementById('pageView');
   if (!root) return;
+
   root.innerHTML = `
     <style>
       .di-form-shell{padding:26px!important;border:1px solid #e5eaf2;box-shadow:0 12px 34px rgba(15,23,42,.06);border-radius:18px}
@@ -169,14 +195,14 @@ export async function refreshDataInput() {
 
   function n2UnitKey(value) {
     const text = String(value || '').trim().toUpperCase();
-    const siteMatch = text.match(/GD\\s*\\.?\\s*([46])/i);
-    const generatorMatch = text.match(/GENERATOR\\s*0?([12])/i);
+    const siteMatch = text.match(/GD\s*\.?\s*([46])/i);
+    const generatorMatch = text.match(/GENERATOR\s*0?([12])/i);
 
     if (siteMatch && generatorMatch) return `GD${siteMatch[1]}_L${generatorMatch[1]}`;
 
     const compact = text.replace(/[_-]/g, ' ');
-    const gd = compact.match(/GD\\s*\\.?\\s*([46])/i)?.[1];
-    const line = compact.match(/(?:LINE|L)\\s*0?([12])/i)?.[1];
+    const gd = compact.match(/GD\s*\.?\s*([46])/i)?.[1];
+    const line = compact.match(/(?:LINE|L)\s*0?([12])/i)?.[1];
 
     if (gd && line) return `GD${gd}_L${line}`;
     return null;
@@ -260,7 +286,6 @@ export async function refreshDataInput() {
     status.textContent = 'Menghubungkan ke database dan memuat referensi dropdown…';
 
     try {
-      // Inisialisasi client di dalam try agar error koneksi tertangani dan tampil di status.
       const client = getClient();
 
       let picOptions = [];
@@ -281,6 +306,7 @@ export async function refreshDataInput() {
 
         if (field === 'shift') options = ['1','2','3'];
         else if (field === 'pic') options = picOptions;
+
         else if (key === 'kompresor' && field === 'unit') options = [
           'Air Compressor 04 GD.4',
           'Air Compressor 01 GD.6',
@@ -288,6 +314,7 @@ export async function refreshDataInput() {
           'Air Compressor 03 GD.7'
         ];
         else if (key === 'kompresor' && field === 'mode') options = ['IDLE','LOAD','OFF'];
+
         else if (key === 'n2_generator' && field === 'unit') options = [
           'N2 GD 4 Line 1',
           'N2 GD 4 Line 2',
@@ -295,14 +322,41 @@ export async function refreshDataInput() {
           'N2 GD 6 Line 2'
         ];
         else if (key === 'n2_generator' && field === 'status') options = ['Running','Idle','Off'];
+
         else if (key === 'boiler' && field === 'unit') options = [
           {value:'Boiler 1',label:'Boiler 1 (2 T)'},
           {value:'Boiler 2',label:'Boiler 2 (2.5 T)'}
         ];
         else if (key === 'boiler' && field === 'status') options = ['Running','Idle','OFF'];
-        else if (key === 'boiler' && field === 'cleaning_strainer') options = ['Sudah','Belum'];
+
+        // WTP dropdown
+        else if (key === 'wtp' && field === 'status_wtp') options = ['Running','Not Running'];
+        else if (key === 'wtp' && field === 'chemical') options = await getOptions(client, cfg.table, field);
+        else if (key === 'wtp' && field === 'backwash_mmf') options = ['Sudah','Belum'];
         else if (key === 'wtp' && (field === 'air_backwash_before' || field === 'air_backwash_after')) options = ['Keruh','Jernih'];
+        else if (key === 'wtp' && field === 'regenerasi_softener') options = ['Sudah','Belum'];
+        else if (key === 'wtp' && field === 'cip') options = ['Sudah','Belum'];
+        else if (key === 'wtp' && field === 'uv') options = ['ON','OFF'];
+
+        // Kompresor dropdown
+        else if (key === 'kompresor' && field === 'indikator_suhu_oli') options = ['Normal','Abnormal'];
+        else if (key === 'kompresor' && field === 'bunyi_abnormal') options = ['Ada','Tidak Ada'];
+        else if (key === 'kompresor' && field === 'bocor_oli') options = ['Ada','Tidak Ada'];
+        else if (key === 'kompresor' && field === 'alarm') options = ['Ada','Tidak Ada'];
+        else if (key === 'kompresor' && field === 'indikator_humidity_temp') options = ['Normal','Abnormal'];
+
+        // Boiler dropdown
+        else if (key === 'boiler' && field === 'cleaning_strainer') options = ['Sudah','Belum'];
+        else if (key === 'boiler' && (field === 'chemical' || field === 'blowdown')) options = await getOptions(client, cfg.table, field);
+
+        // LVMDP dropdown
         else if (key === 'lvmdp' && ['l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a','l555_balance_v','l555_balance_a'].includes(field)) options = ['Ya','Tidak'];
+        else if (key === 'lvmdp' && ['t630_level_oli','t2000_level_oli'].includes(field)) options = ['Normal','Rendah'];
+        else if (key === 'lvmdp' && ['t630_bocor','t2000_bocor'].includes(field)) options = ['Ada','Tidak Ada'];
+
+        // Area Cleanliness dropdown
+        else if (key === 'kebersihan' && ['lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan'].includes(field)) options = ['Ya','Tidak'];
+
         else if (field === 'tanggal' || field === 'jam') options = null;
         else if (!isNumeric(field)) options = await getOptions(client, cfg.table, field);
 
@@ -320,7 +374,7 @@ export async function refreshDataInput() {
           control = `<input name="${field}" type="time" required readonly aria-readonly="true">`;
         } else if (field === 'shift') {
           control = `<input name="${field}" type="text" required readonly aria-readonly="true">`;
-        } else if (options) {
+        } else if (options !== null) {
           control = `<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v => {
             const value = typeof v === 'object' ? v.value : v;
             const optionLabel = typeof v === 'object'
@@ -355,12 +409,12 @@ export async function refreshDataInput() {
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(updateAutoTime, 30000);
 
-      const noOptions = fields.filter(x => x.options && !x.options.length && !['shift'].includes(x.field));
+      const noOptions = fields.filter(x => x.options !== null && !x.options.length && !['shift'].includes(x.field));
       save.disabled = noOptions.length > 0;
 
       status.textContent = noOptions.length
         ? `Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x => x.field).join(', ')}.`
-        : `${cfg.title}: ${fields.length} field wajib diisi. Dropdown menggunakan data aktual tabel.`;
+        : `${cfg.title}: ${fields.length} field wajib diisi. Dropdown dan Numeric sudah dipisahkan.`;
 
     } catch (err) {
       status.textContent = `Gagal memuat referensi database: ${err?.message || err}`;
@@ -383,11 +437,10 @@ export async function refreshDataInput() {
     status.textContent = 'Menghubungkan ke database, memvalidasi, dan menyimpan data…';
 
     try {
-      // Inisialisasi client di dalam try agar error koneksi tertangani.
       const client = getClient();
       const payload = {};
 
-      // Ambil batas validasi frekuensi N2 langsung dari Master Batas.
+      // Ambil batas validasi frekuensi N2 dari Master Batas.
       let n2FrequencyLimits = {};
 
       if (key === 'n2_generator') {
