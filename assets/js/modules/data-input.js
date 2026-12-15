@@ -92,7 +92,7 @@ const human = key => LABELS[key]?.[0] || key.replaceAll('_',' ').replace(/\b\w/g
 const unit = key => LABELS[key]?.[1] || '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-// Field yang menggunakan dropdown, bukan input angka.
+// Daftar field pilihan ditetapkan eksplisit agar tidak divalidasi sebagai angka.
 const DROPDOWN_FIELDS = new Set([
   'tanggal','jam','shift','pic','unit','mode','status','status_wtp',
   'cleaning_strainer','chemical','blowdown','backwash_mmf',
@@ -105,7 +105,7 @@ const DROPDOWN_FIELDS = new Set([
 
 const isNumeric = key => !DROPDOWN_FIELDS.has(key);
 
-// Opsi dropdown tetap. Chemical dan Blowdown mengambil opsi dari data historis.
+// Opsi tetap untuk dropdown operasional.
 const FIXED_DROPDOWN_OPTIONS = {
   status_wtp: ['Running','Not Running'],
   backwash_mmf: ['Sudah','Belum'],
@@ -158,6 +158,19 @@ export async function refreshDataInput() {
       .di-warning ul{margin:5px 0 0;padding-left:19px}
       .di-warning li{margin:2px 0}
       .di-actions .btn-primary{min-height:42px;padding:0 20px;border-radius:10px}
+
+      /* Tampilan field Air Backwash ketika tidak aktif */
+      .di-field select:disabled {
+        background:#e5e7eb !important;
+        color:#9ca3af !important;
+        border-color:#d1d5db !important;
+        cursor:not-allowed !important;
+        opacity:1;
+      }
+      .di-field.is-disabled {
+        opacity:.5;
+      }
+
       @media(max-width:1200px){.di-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
       @media(max-width:760px){.di-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
       @media(max-width:480px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}
@@ -174,7 +187,7 @@ export async function refreshDataInput() {
       <div class="di-warning" role="note">
         <strong>PERHATIAN – ATURAN PENGISIAN</strong>
         <ul>
-          <li>Semua kolom wajib diisi.</li>
+          <li>Semua kolom wajib diisi, kecuali field yang dinonaktifkan oleh aturan form.</li>
           <li>Validasi minimum dan maksimum seluruh parameter Numeric mengikuti nilai pada Master Batas.</li>
           <li>Angka ribuan ditulis tanpa titik atau pemisah, contoh: <b>1500</b>.</li>
           <li>Angka desimal menggunakan koma, contoh: <b>12,5</b>.</li>
@@ -482,6 +495,43 @@ export async function refreshDataInput() {
         });
       }
 
+      // =====================================================
+      // BACKWASH MMF - KONTROL AIR BACKWASH SEBELUM/SESUDAH
+      // =====================================================
+      function syncBackwashFields() {
+        if (key !== 'wtp') return;
+
+        const backwashSelect = form.elements.backwash_mmf;
+        const beforeSelect = form.elements.air_backwash_before;
+        const afterSelect = form.elements.air_backwash_after;
+
+        if (!backwashSelect || !beforeSelect || !afterSelect) return;
+
+        const backwashDone = backwashSelect.value === 'Sudah';
+
+        [beforeSelect, afterSelect].forEach(select => {
+          select.disabled = !backwashDone;
+          select.required = backwashDone;
+
+          if (!backwashDone) {
+            select.value = '';
+          }
+
+          const field = select.closest('.di-field');
+
+          if (field) {
+            field.classList.toggle('is-disabled', !backwashDone);
+          }
+        });
+      }
+
+      const backwashSelect = form.elements.backwash_mmf;
+
+      if (backwashSelect) {
+        backwashSelect.addEventListener('change', syncBackwashFields);
+        syncBackwashFields();
+      }
+
       await updateHistoricalExamples(key,client);
 
       if (clockTimer) clearInterval(clockTimer);
@@ -521,17 +571,14 @@ export async function refreshDataInput() {
       const client = getClient();
       const payload = {};
 
-      // Pemetaan nama modul di Master Batas.
-      // N2 Generator menggunakan kode modul "n2".
-      const MODULE_KEYS = {
-        n2_generator: 'n2'
-      };
-
+      // Nama modul N2 pada master_batas menggunakan kode "n2".
+      const MODULE_KEYS = { n2_generator: 'n2' };
       const masterModule = MODULE_KEYS[key] || key;
+
       const numericFields = cfg.fields.filter(isNumeric);
       const limitsByField = {};
 
-      // Ambil batas seluruh field Numeric dari Master Batas.
+      // Ambil batas seluruh parameter Numeric dari Master Batas.
       if (numericFields.length) {
         const {data:limits,error:limitsError} = await client
           .from('master_batas')
@@ -550,9 +597,18 @@ export async function refreshDataInput() {
         }
       }
 
-      // Validasi semua field dan batas parameter.
+      // Validasi seluruh field sebelum menyimpan.
       for (const field of cfg.fields) {
         const el = form.elements[field];
+
+        // Jika Backwash MMF = Belum, lewati kedua field Air Backwash.
+        if (
+          key === 'wtp' &&
+          ['air_backwash_before','air_backwash_after'].includes(field) &&
+          form.elements.backwash_mmf?.value === 'Belum'
+        ) {
+          continue;
+        }
 
         if (!el || !String(el.value).trim()) {
           throw new Error(`Field ${human(field)} wajib diisi.`);
@@ -573,8 +629,7 @@ export async function refreshDataInput() {
             throw new Error(`${human(field)} harus berupa angka valid.`);
           }
 
-          // Batas minimum dan maksimum hanya mengacu pada Master Batas.
-          // Tidak ada batas angka hardcode di dalam validasi.
+          // Batas minimum dan maksimum hanya dari Master Batas.
           const n = payload[field];
           const limit = limitsByField[field];
 
@@ -649,7 +704,7 @@ export async function refreshDataInput() {
         }
       }
 
-      // Simpan ke database.
+      // Simpan data ke Supabase.
       const {error} = await client
         .from(cfg.table)
         .insert(payload);
@@ -659,6 +714,12 @@ export async function refreshDataInput() {
       status.textContent = 'Data berhasil disimpan.';
       form.reset();
       updateAutoTime();
+
+      // Setelah reset, pastikan kondisi awal field Backwash diperbarui.
+      const resetBackwash = form.elements.backwash_mmf;
+      if (resetBackwash) {
+        resetBackwash.dispatchEvent(new Event('change'));
+      }
 
     } catch (err) {
       status.textContent = `Gagal menyimpan: ${err?.message || err}`;
