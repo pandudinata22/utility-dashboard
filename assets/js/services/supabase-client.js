@@ -19,18 +19,28 @@ export function getClient() {
         throw new Error('Supabase JS SDK gagal dimuat.');
     }
 
-    client = window.supabase.createClient(c.url, c.anonKey);
+    try {
+        client = window.supabase.createClient(c.url, c.anonKey);
+    } catch (error) {
+        throw new Error(`Gagal membuat koneksi Supabase: ${error?.message || error}`);
+    }
+
     return client;
 }
 
 export async function checkConnection() {
     const db = getClient();
+    // Gunakan tabel master yang memang menjadi dependensi utama dashboard.
+    // Pemeriksaan koneksi tidak lagi bergantung pada view freshness.
     const { error } = await db
-        .from('v_kesegaran_data')
-        .select('modul')
+        .from('master_batas')
+        .select('field')
         .limit(1);
 
-    if (error) throw new Error(`Koneksi/view v_kesegaran_data: ${error.message}`);
+    if (error) {
+        throw new Error(`Koneksi Supabase gagal saat membaca master_batas: ${error.message}`);
+    }
+
     return db;
 }
 
@@ -230,6 +240,12 @@ export async function fetchAirBaseline() {
         .order('tanggal', { ascending: false })
         .limit(1);
 
-    if (error) throw new Error(`Baca v_air_baseline_harian: ${error.message}`);
+    if (error) {
+        // Baseline air adalah fitur pendukung; kegagalannya tidak boleh
+        // membuat seluruh dashboard dianggap terputus dari Supabase.
+        console.warn('Baseline air tidak tersedia:', error.message);
+        return null;
+    }
+
     return data?.[0] || null;
 }
