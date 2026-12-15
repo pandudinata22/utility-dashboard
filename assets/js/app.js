@@ -37,7 +37,23 @@ const refreshers = {
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
-  if (fn) fn(getPeriod);
+  if (!fn) return;
+
+  try {
+    const result = fn(getPeriod);
+    if (result && typeof result.catch === 'function') {
+      result.catch(error => {
+        console.error(`Gagal memuat halaman ${currentPage}:`, error);
+        const dbStatus = document.getElementById('databaseStatus');
+        if (dbStatus) {
+          dbStatus.className = 'connection error';
+          dbStatus.textContent = `Gagal memuat ${currentPage}: ${error?.message || error}`;
+        }
+      });
+    }
+  } catch (error) {
+    console.error(`Gagal memuat halaman ${currentPage}:`, error);
+  }
 }
 function navigate(key) {
   currentPage = key;
