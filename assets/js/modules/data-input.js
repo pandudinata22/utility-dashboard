@@ -92,20 +92,49 @@ const human = key => LABELS[key]?.[0] || key.replaceAll('_',' ').replace(/\b\w/g
 const unit = key => LABELS[key]?.[1] || '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-// Daftar dropdown eksplisit.
-// Semua field di sini tidak akan diproses sebagai angka.
+// Field yang menggunakan dropdown, bukan input angka.
 const DROPDOWN_FIELDS = new Set([
   'tanggal','jam','shift','pic','unit','mode','status','status_wtp',
   'cleaning_strainer','chemical','blowdown','backwash_mmf',
   'air_backwash_before','air_backwash_after','regenerasi_softener','cip','uv',
   'indikator_suhu_oli','bunyi_abnormal','bocor_oli','alarm','indikator_humidity_temp',
-  'l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a',
-  'l555_balance_v','l555_balance_a','t630_level_oli','t630_bocor',
-  't2000_level_oli','t2000_bocor','lokasi','lantai_bersih',
-  'tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','dokumentasi'
+  'l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a','l555_balance_v','l555_balance_a',
+  't630_level_oli','t630_bocor','t2000_level_oli','t2000_bocor',
+  'lokasi','lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan','dokumentasi'
 ]);
 
 const isNumeric = key => !DROPDOWN_FIELDS.has(key);
+
+// Opsi dropdown tetap. Chemical dan Blowdown mengambil opsi dari data historis.
+const FIXED_DROPDOWN_OPTIONS = {
+  status_wtp: ['Running','Not Running'],
+  backwash_mmf: ['Sudah','Belum'],
+  air_backwash_before: ['Keruh','Jernih'],
+  air_backwash_after: ['Keruh','Jernih'],
+  regenerasi_softener: ['Sudah','Belum'],
+  cip: ['Sudah','Belum'],
+  uv: ['ON','OFF'],
+  indikator_suhu_oli: ['Normal','Abnormal'],
+  bunyi_abnormal: ['Ada','Tidak Ada'],
+  bocor_oli: ['Ada','Tidak Ada'],
+  alarm: ['Ada','Tidak Ada'],
+  indikator_humidity_temp: ['Normal','Abnormal'],
+  cleaning_strainer: ['Sudah','Belum'],
+  l147_balance_v: ['Ya','Tidak'],
+  l147_balance_a: ['Ya','Tidak'],
+  l197_balance_v: ['Ya','Tidak'],
+  l197_balance_a: ['Ya','Tidak'],
+  l555_balance_v: ['Ya','Tidak'],
+  l555_balance_a: ['Ya','Tidak'],
+  t630_level_oli: ['Normal','Rendah'],
+  t2000_level_oli: ['Normal','Rendah'],
+  t630_bocor: ['Ada','Tidak Ada'],
+  t2000_bocor: ['Ada','Tidak Ada'],
+  lantai_bersih: ['Ya','Tidak'],
+  tidak_ada_genangan: ['Ya','Tidak'],
+  tidak_ada_sarang_laba: ['Ya','Tidak'],
+  tidak_ada_berantakan: ['Ya','Tidak']
+};
 
 export async function refreshDataInput() {
   const root = document.getElementById('pageView');
@@ -133,15 +162,46 @@ export async function refreshDataInput() {
       @media(max-width:760px){.di-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
       @media(max-width:480px){.di-form-shell{padding:16px!important}.di-form-grid{grid-template-columns:1fr}}
     </style>
+
     <section class="card panel di-form-shell">
-      <div class="panel-head"><div><h3>Form Input Monitoring Utility</h3><p>Form mengikuti kolom pada tabel database masing-masing kategori equipment.</p></div></div>
-      <div class="di-warning" role="note"><strong>PERHATIAN – ATURAN PENGISIAN</strong><ul><li>Semua kolom wajib diisi.</li><li>Semua nilai angka tidak boleh minus (minimal 0), kecuali batas minimum/maksimum khusus yang ditampilkan pada field.</li><li>Angka ribuan ditulis tanpa titik atau pemisah, contoh: <b>1500</b>.</li><li>Angka desimal menggunakan koma, contoh: <b>12,5</b>.</li><li>Jangan gunakan titik sebagai pemisah desimal atau ribuan.</li></ul></div>
+      <div class="panel-head">
+        <div>
+          <h3>Form Input Monitoring Utility</h3>
+          <p>Form mengikuti kolom pada tabel database masing-masing kategori equipment.</p>
+        </div>
+      </div>
+
+      <div class="di-warning" role="note">
+        <strong>PERHATIAN – ATURAN PENGISIAN</strong>
+        <ul>
+          <li>Semua kolom wajib diisi.</li>
+          <li>Validasi minimum dan maksimum seluruh parameter Numeric mengikuti nilai pada Master Batas.</li>
+          <li>Angka ribuan ditulis tanpa titik atau pemisah, contoh: <b>1500</b>.</li>
+          <li>Angka desimal menggunakan koma, contoh: <b>12,5</b>.</li>
+          <li>Jangan gunakan titik sebagai pemisah desimal atau ribuan.</li>
+        </ul>
+      </div>
+
       <div style="display:grid;grid-template-columns:minmax(220px,360px) 1fr;gap:14px;margin:18px 0;align-items:end">
-        <label>Kategori<select id="di-category" required style="width:100%;padding:11px;border:1px solid #d5dbe7;border-radius:8px"><option value="">Pilih kategori</option>${Object.entries(TABLES).map(([k,v])=>`<option value="${k}">${v.title}</option>`).join('')}</select></label>
+        <label>
+          Kategori
+          <select id="di-category" required style="width:100%;padding:11px;border:1px solid #d5dbe7;border-radius:8px">
+            <option value="">Pilih kategori</option>
+            ${Object.entries(TABLES).map(([k,v])=>`<option value="${k}">${v.title}</option>`).join('')}
+          </select>
+        </label>
         <div id="di-status" class="di-status" role="status">Pilih kategori untuk menampilkan field database.</div>
       </div>
-      <form id="di-form"><div id="di-fields" class="di-form-grid"></div><div class="di-actions" style="margin-top:22px;display:flex;gap:10px;align-items:center"><button class="btn-primary" type="submit" id="di-save" disabled>Simpan Data</button><button class="btn-light" type="reset">Reset</button></div></form>
-    </section>`;
+
+      <form id="di-form">
+        <div id="di-fields" class="di-form-grid"></div>
+        <div class="di-actions" style="margin-top:22px;display:flex;gap:10px;align-items:center">
+          <button class="btn-primary" type="submit" id="di-save" disabled>Simpan Data</button>
+          <button class="btn-light" type="reset">Reset</button>
+        </div>
+      </form>
+    </section>
+  `;
 
   const category = root.querySelector('#di-category');
   const fieldsBox = root.querySelector('#di-fields');
@@ -154,9 +214,11 @@ export async function refreshDataInput() {
 
   if (!window.__diPeriodVisibilityBound) {
     window.__diPeriodVisibilityBound = true;
+
     document.addEventListener('click', event => {
       const nav = event.target.closest?.('.nav-link[data-page]');
       if (!nav) return;
+
       const bar = document.querySelector('.filter-bar');
       if (bar) bar.style.display = nav.dataset.page === 'input' ? 'none' : '';
     });
@@ -169,6 +231,7 @@ export async function refreshDataInput() {
   function updateAutoTime() {
     const now = new Date();
     const pad = n => String(n).padStart(2,'0');
+
     const dateEl = form.elements.tanggal;
     const timeEl = form.elements.jam;
     const shiftEl = form.elements.shift;
@@ -183,28 +246,37 @@ export async function refreshDataInput() {
   }
 
   async function getOptions(client, table, field) {
-    const {data,error}=await client.from(table).select(field).not(field,'is',null).limit(1000);
-    if(error) throw error;
+    const {data,error} = await client
+      .from(table)
+      .select(field)
+      .not(field,'is',null)
+      .limit(1000);
 
-    return [...new Set((data||[])
-      .map(r=>r[field])
-      .filter(v=>v!==null && String(v).trim()!=='')
+    if (error) throw error;
+
+    return [...new Set((data || [])
+      .map(r => r[field])
+      .filter(v => v !== null && String(v).trim() !== '')
       .map(String))]
-      .sort((a,b)=>a.localeCompare(b,'id'));
+      .sort((a,b) => a.localeCompare(b,'id'));
   }
 
   function n2UnitKey(value) {
     const text = String(value || '').trim().toUpperCase();
+
     const siteMatch = text.match(/GD\s*\.?\s*([46])/i);
     const generatorMatch = text.match(/GENERATOR\s*0?([12])/i);
 
-    if (siteMatch && generatorMatch) return `GD${siteMatch[1]}_L${generatorMatch[1]}`;
+    if (siteMatch && generatorMatch) {
+      return `GD${siteMatch[1]}_L${generatorMatch[1]}`;
+    }
 
     const compact = text.replace(/[_-]/g, ' ');
     const gd = compact.match(/GD\s*\.?\s*([46])/i)?.[1];
     const line = compact.match(/(?:LINE|L)\s*0?([12])/i)?.[1];
 
     if (gd && line) return `GD${gd}_L${line}`;
+
     return null;
   }
 
@@ -229,10 +301,12 @@ export async function refreshDataInput() {
 
         if (key === 'n2_generator' && selectedUnit) {
           const targetUnit = selectedN2UnitKey(selectedUnit);
-          const { data, error } = await client.from(cfg.table)
+
+          const {data,error} = await client
+            .from(cfg.table)
             .select(`${field},unit,waktu_submit`)
-            .not(field, 'is', null)
-            .order('waktu_submit', { ascending: false, nullsFirst: false })
+            .not(field,'is',null)
+            .order('waktu_submit', {ascending:false,nullsFirst:false})
             .limit(1000);
 
           if (error) throw error;
@@ -240,15 +314,18 @@ export async function refreshDataInput() {
           const match = (data || []).find(row => n2UnitKey(row.unit) === targetUnit);
           value = match?.[field];
         } else {
-          let query = client.from(cfg.table)
+          let query = client
+            .from(cfg.table)
             .select(`${field},waktu_submit`)
-            .not(field, 'is', null)
-            .order('waktu_submit', { ascending: false, nullsFirst: false })
+            .not(field,'is',null)
+            .order('waktu_submit', {ascending:false,nullsFirst:false})
             .limit(1);
 
-          if (selectedUnit && cfg.fields.includes('unit')) query = query.eq('unit', selectedUnit);
+          if (selectedUnit && cfg.fields.includes('unit')) {
+            query = query.eq('unit', selectedUnit);
+          }
 
-          const { data, error } = await query;
+          const {data,error} = await query;
           if (error) throw error;
 
           value = data?.[0]?.[field];
@@ -260,6 +337,7 @@ export async function refreshDataInput() {
         }
 
         const number = Number(value);
+
         input.placeholder = Number.isFinite(number)
           ? String(number).replace('.', ',')
           : 'Belum ada data historis';
@@ -288,77 +366,59 @@ export async function refreshDataInput() {
     try {
       const client = getClient();
 
-      let picOptions = [];
       const {data:picData,error:picError} = await client
         .from('master_pic')
         .select('nama')
-        .eq('aktif', true)
+        .eq('aktif',true)
         .order('nama');
 
       if (picError) throw picError;
 
-      picOptions = (picData || []).map(x => x.nama).filter(Boolean);
+      const picOptions = (picData || [])
+        .map(x => x.nama)
+        .filter(Boolean);
 
       const fields = [];
 
       for (const field of cfg.fields) {
         let options = null;
 
-        if (field === 'shift') options = ['1','2','3'];
-        else if (field === 'pic') options = picOptions;
-
-        else if (key === 'kompresor' && field === 'unit') options = [
-          'Air Compressor 04 GD.4',
-          'Air Compressor 01 GD.6',
-          'Air Compressor 02 GD.7',
-          'Air Compressor 03 GD.7'
-        ];
-        else if (key === 'kompresor' && field === 'mode') options = ['IDLE','LOAD','OFF'];
-
-        else if (key === 'n2_generator' && field === 'unit') options = [
-          'N2 GD 4 Line 1',
-          'N2 GD 4 Line 2',
-          'N2 GD 6 Line 1',
-          'N2 GD 6 Line 2'
-        ];
-        else if (key === 'n2_generator' && field === 'status') options = ['Running','Idle','Off'];
-
-        else if (key === 'boiler' && field === 'unit') options = [
-          {value:'Boiler 1',label:'Boiler 1 (2 T)'},
-          {value:'Boiler 2',label:'Boiler 2 (2.5 T)'}
-        ];
-        else if (key === 'boiler' && field === 'status') options = ['Running','Idle','OFF'];
-
-        // WTP dropdown
-        else if (key === 'wtp' && field === 'status_wtp') options = ['Running','Not Running'];
-        else if (key === 'wtp' && field === 'chemical') options = await getOptions(client, cfg.table, field);
-        else if (key === 'wtp' && field === 'backwash_mmf') options = ['Sudah','Belum'];
-        else if (key === 'wtp' && (field === 'air_backwash_before' || field === 'air_backwash_after')) options = ['Keruh','Jernih'];
-        else if (key === 'wtp' && field === 'regenerasi_softener') options = ['Sudah','Belum'];
-        else if (key === 'wtp' && field === 'cip') options = ['Sudah','Belum'];
-        else if (key === 'wtp' && field === 'uv') options = ['ON','OFF'];
-
-        // Kompresor dropdown
-        else if (key === 'kompresor' && field === 'indikator_suhu_oli') options = ['Normal','Abnormal'];
-        else if (key === 'kompresor' && field === 'bunyi_abnormal') options = ['Ada','Tidak Ada'];
-        else if (key === 'kompresor' && field === 'bocor_oli') options = ['Ada','Tidak Ada'];
-        else if (key === 'kompresor' && field === 'alarm') options = ['Ada','Tidak Ada'];
-        else if (key === 'kompresor' && field === 'indikator_humidity_temp') options = ['Normal','Abnormal'];
-
-        // Boiler dropdown
-        else if (key === 'boiler' && field === 'cleaning_strainer') options = ['Sudah','Belum'];
-        else if (key === 'boiler' && (field === 'chemical' || field === 'blowdown')) options = await getOptions(client, cfg.table, field);
-
-        // LVMDP dropdown
-        else if (key === 'lvmdp' && ['l147_balance_v','l147_balance_a','l197_balance_v','l197_balance_a','l555_balance_v','l555_balance_a'].includes(field)) options = ['Ya','Tidak'];
-        else if (key === 'lvmdp' && ['t630_level_oli','t2000_level_oli'].includes(field)) options = ['Normal','Rendah'];
-        else if (key === 'lvmdp' && ['t630_bocor','t2000_bocor'].includes(field)) options = ['Ada','Tidak Ada'];
-
-        // Area Cleanliness dropdown
-        else if (key === 'kebersihan' && ['lantai_bersih','tidak_ada_genangan','tidak_ada_sarang_laba','tidak_ada_berantakan'].includes(field)) options = ['Ya','Tidak'];
-
-        else if (field === 'tanggal' || field === 'jam') options = null;
-        else if (!isNumeric(field)) options = await getOptions(client, cfg.table, field);
+        if (field === 'shift') {
+          options = ['1','2','3'];
+        } else if (field === 'pic') {
+          options = picOptions;
+        } else if (Object.prototype.hasOwnProperty.call(FIXED_DROPDOWN_OPTIONS, field)) {
+          options = FIXED_DROPDOWN_OPTIONS[field];
+        } else if (key === 'kompresor' && field === 'unit') {
+          options = [
+            'Air Compressor 04 GD.4',
+            'Air Compressor 01 GD.6',
+            'Air Compressor 02 GD.7',
+            'Air Compressor 03 GD.7'
+          ];
+        } else if (key === 'kompresor' && field === 'mode') {
+          options = ['IDLE','LOAD','OFF'];
+        } else if (key === 'n2_generator' && field === 'unit') {
+          options = [
+            'N2 GD 4 Line 1',
+            'N2 GD 4 Line 2',
+            'N2 GD 6 Line 1',
+            'N2 GD 6 Line 2'
+          ];
+        } else if (key === 'n2_generator' && field === 'status') {
+          options = ['Running','Idle','Off'];
+        } else if (key === 'boiler' && field === 'unit') {
+          options = [
+            {value:'Boiler 1',label:'Boiler 1 (2 T)'},
+            {value:'Boiler 2',label:'Boiler 2 (2.5 T)'}
+          ];
+        } else if (key === 'boiler' && field === 'status') {
+          options = ['Running','Idle','OFF'];
+        } else if (field === 'tanggal' || field === 'jam') {
+          options = null;
+        } else if (!isNumeric(field)) {
+          options = await getOptions(client,cfg.table,field);
+        }
 
         fields.push({field,options});
       }
@@ -374,47 +434,68 @@ export async function refreshDataInput() {
           control = `<input name="${field}" type="time" required readonly aria-readonly="true">`;
         } else if (field === 'shift') {
           control = `<input name="${field}" type="text" required readonly aria-readonly="true">`;
-        } else if (options !== null) {
-          control = `<select name="${field}" required><option value="">Pilih ${esc(label)}</option>${options.map(v => {
-            const value = typeof v === 'object' ? v.value : v;
-            const optionLabel = typeof v === 'object'
-              ? v.label
-              : (key === 'kompresor' && field === 'unit'
-                ? ({
-                    'Air Compressor 04 GD.4':'Comp 4',
-                    'Air Compressor 01 GD.6':'Comp 6',
-                    'Air Compressor 02 GD.7':'Comp 7.1',
-                    'Air Compressor 03 GD.7':'Comp 7.2'
-                  }[v] || v)
-                : v);
+        } else if (options) {
+          control = `
+            <select name="${field}" required>
+              <option value="">Pilih ${esc(label)}</option>
+              ${options.map(v => {
+                const value = typeof v === 'object' ? v.value : v;
 
-            return `<option value="${esc(value)}">${esc(optionLabel)}</option>`;
-          }).join('')}</select>${options.length ? '' : `<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}`;
+                const optionLabel = typeof v === 'object'
+                  ? v.label
+                  : (key === 'kompresor' && field === 'unit'
+                    ? ({
+                        'Air Compressor 04 GD.4':'Comp 4',
+                        'Air Compressor 01 GD.6':'Comp 6',
+                        'Air Compressor 02 GD.7':'Comp 7.1',
+                        'Air Compressor 03 GD.7':'Comp 7.2'
+                      }[v] || v)
+                    : v);
+
+                return `<option value="${esc(value)}">${esc(optionLabel)}</option>`;
+              }).join('')}
+            </select>
+            ${options.length ? '' : `<small style="color:#b45309">Belum ada opsi tersimpan pada kolom ${esc(field)} di tabel ${esc(cfg.table)}.</small>`}
+          `;
         } else {
           control = `<input name="${field}" type="text" inputmode="decimal" autocomplete="off" placeholder="Memuat contoh historis…" required>`;
         }
 
-        return `<label class="di-field"><span class="di-field-label">${esc(label)}${u ? ` <span class="di-unit">(${esc(u)})</span>` : ''}</span>${control}</label>`;
+        return `
+          <label class="di-field">
+            <span class="di-field-label">
+              ${esc(label)}
+              ${u ? ` <span class="di-unit">(${esc(u)})</span>` : ''}
+            </span>
+            ${control}
+          </label>
+        `;
       }).join('');
 
       updateAutoTime();
 
       const unitSelect = form.elements.unit;
+
       if (unitSelect) {
-        unitSelect.addEventListener('change', () => updateHistoricalExamples(key, client));
+        unitSelect.addEventListener('change', () => {
+          updateHistoricalExamples(key,client);
+        });
       }
 
-      await updateHistoricalExamples(key, client);
+      await updateHistoricalExamples(key,client);
 
       if (clockTimer) clearInterval(clockTimer);
-      clockTimer = setInterval(updateAutoTime, 30000);
+      clockTimer = setInterval(updateAutoTime,30000);
 
-      const noOptions = fields.filter(x => x.options !== null && !x.options.length && !['shift'].includes(x.field));
+      const noOptions = fields.filter(x =>
+        x.options && !x.options.length && !['shift'].includes(x.field)
+      );
+
       save.disabled = noOptions.length > 0;
 
       status.textContent = noOptions.length
         ? `Belum bisa menyimpan: opsi dropdown belum tersedia untuk ${noOptions.map(x => x.field).join(', ')}.`
-        : `${cfg.title}: ${fields.length} field wajib diisi. Dropdown dan Numeric sudah dipisahkan.`;
+        : `${cfg.title}: ${fields.length} field wajib diisi. Dropdown menggunakan data aktual tabel.`;
 
     } catch (err) {
       status.textContent = `Gagal memuat referensi database: ${err?.message || err}`;
@@ -440,29 +521,36 @@ export async function refreshDataInput() {
       const client = getClient();
       const payload = {};
 
-      // Ambil batas validasi frekuensi N2 dari Master Batas.
-      let n2FrequencyLimits = {};
+      // Pemetaan nama modul di Master Batas.
+      // N2 Generator menggunakan kode modul "n2".
+      const MODULE_KEYS = {
+        n2_generator: 'n2'
+      };
 
-      if (key === 'n2_generator') {
+      const masterModule = MODULE_KEYS[key] || key;
+      const numericFields = cfg.fields.filter(isNumeric);
+      const limitsByField = {};
+
+      // Ambil batas seluruh field Numeric dari Master Batas.
+      if (numericFields.length) {
         const {data:limits,error:limitsError} = await client
           .from('master_batas')
-          .select('field, min_valid, max_valid')
-          .eq('modul', 'n2')
-          .in('field', ['freq_min_hz', 'freq_max_hz']);
+          .select('field,min_valid,max_valid')
+          .eq('modul',masterModule)
+          .in('field',numericFields);
 
-        if (limitsError) throw limitsError;
-
-        for (const limit of (limits || [])) {
-          n2FrequencyLimits[limit.field] = limit;
+        if (limitsError) {
+          throw new Error(
+            `Gagal membaca Master Batas (${masterModule}): ${limitsError.message}`
+          );
         }
 
-        for (const field of ['freq_min_hz', 'freq_max_hz']) {
-          if (!n2FrequencyLimits[field]) {
-            throw new Error(`Batas ${human(field)} belum tersedia di Master Batas (modul n2).`);
-          }
+        for (const limit of (limits || [])) {
+          limitsByField[limit.field] = limit;
         }
       }
 
+      // Validasi semua field dan batas parameter.
       for (const field of cfg.fields) {
         const el = form.elements[field];
 
@@ -473,73 +561,60 @@ export async function refreshDataInput() {
         if (isNumeric(field)) {
           const raw = String(el.value).trim();
 
-          if (!/^\d+(,\d+)?$/.test(raw)) {
-            throw new Error(`${human(field)} harus angka. Gunakan koma untuk desimal (contoh 12,5) dan tanpa pemisah ribuan (contoh 1500).`);
+          if (!/^-?\d+(,\d+)?$/.test(raw)) {
+            throw new Error(
+              `${human(field)} harus angka. Gunakan koma untuk desimal (contoh 12,5) dan tanpa pemisah ribuan (contoh 1500).`
+            );
           }
 
           payload[field] = Number(raw.replace(',', '.'));
 
-          if (!Number.isFinite(payload[field]) || payload[field] < 0) {
-            throw new Error(`${human(field)} tidak boleh minus dan harus berupa angka valid.`);
+          if (!Number.isFinite(payload[field])) {
+            throw new Error(`${human(field)} harus berupa angka valid.`);
           }
+
+          // Batas minimum dan maksimum hanya mengacu pada Master Batas.
+          // Tidak ada batas angka hardcode di dalam validasi.
+          const n = payload[field];
+          const limit = limitsByField[field];
+
+          if (limit) {
+            if (
+              limit.min_valid !== null &&
+              limit.min_valid !== undefined &&
+              n < Number(limit.min_valid)
+            ) {
+              throw new Error(
+                `${human(field)} minimal ${limit.min_valid}${unit(field) ? ` ${unit(field)}` : ''} sesuai Master Batas.`
+              );
+            }
+
+            if (
+              limit.max_valid !== null &&
+              limit.max_valid !== undefined &&
+              n > Number(limit.max_valid)
+            ) {
+              throw new Error(
+                `${human(field)} maksimal ${limit.max_valid}${unit(field) ? ` ${unit(field)}` : ''} sesuai Master Batas.`
+              );
+            }
+          }
+
         } else {
           payload[field] = el.value;
         }
-
-        const n = payload[field];
-
-        if (key === 'kompresor') {
-          if (field === 'running_hour' && (n < 1000 || n > 30000)) {
-            throw new Error('Running Hour harus antara 1000 sampai 30000 jam.');
-          }
-
-          if ((field === 'suhu_motor_c' || field === 'suhu_oli_c') && (n < 20 || n > 100)) {
-            throw new Error(`${human(field)} harus antara 20 sampai 100 °C.`);
-          }
-        }
-
-        if (key === 'n2_generator') {
-          if (field === 'suhu_unit_c' && (n < 20 || n > 100)) {
-            throw new Error('Suhu Unit harus antara 20 sampai 100 °C.');
-          }
-
-          if (field === 'freq_min_hz' || field === 'freq_max_hz') {
-            const limit = n2FrequencyLimits[field];
-
-            if (limit.min_valid !== null && limit.min_valid !== undefined && n < Number(limit.min_valid)) {
-              throw new Error(`${human(field)} minimal ${limit.min_valid} Hz sesuai Master Batas.`);
-            }
-
-            if (limit.max_valid !== null && limit.max_valid !== undefined && n > Number(limit.max_valid)) {
-              throw new Error(`${human(field)} maksimal ${limit.max_valid} Hz sesuai Master Batas.`);
-            }
-          }
-
-          if ((field === 'suhu_h_c' || field === 'suhu_l_c') && n > 100) {
-            throw new Error('Suhu H dan Suhu L maksimum 100 °C.');
-          }
-
-          if (field === 'purity_pct' && (n < 50 || n > 100)) {
-            throw new Error('Purity harus antara 50 sampai 100%.');
-          }
-
-          if (field === 'suhu_area_c' && (n < 20 || n > 100)) {
-            throw new Error('Suhu Area harus antara 20 sampai 100 °C.');
-          }
-        }
-
-        if (key === 'wtp' && ['level_ro1_pct','level_ro2_pct','level_ro_gd4_pct'].includes(field) && n > 100) {
-          throw new Error(`${human(field)} harus antara 0 sampai 100%.`);
-        }
       }
 
+      // Perhitungan otomatis pemakaian meter.
       const derived = DERIVED[key];
 
       if (derived) {
         const selectCols = derived.meter.join(',');
-        const {data:prevRows,error} = await client.from(cfg.table)
+
+        const {data:prevRows,error} = await client
+          .from(cfg.table)
           .select(selectCols)
-          .order('waktu_submit', {ascending:false})
+          .order('waktu_submit',{ascending:false})
           .limit(1);
 
         if (error) throw error;
@@ -549,22 +624,36 @@ export async function refreshDataInput() {
 
         derived.meter.forEach((meter,i) => {
           const current = Number(payload[meter]);
-          const old = previous ? Number(previous[meter] ?? current) : current;
+          const old = previous
+            ? Number(previous[meter] ?? current)
+            : current;
 
           if (previous && current < old) {
-            throw new Error(`Pembacaan ${human(meter)} (${current}) lebih kecil dari data sebelumnya (${old}). Simpan dibatalkan; periksa kemungkinan reset/rollover meter.`);
+            throw new Error(
+              `Pembacaan ${human(meter)} (${current}) lebih kecil dari data sebelumnya (${old}). Simpan dibatalkan; periksa kemungkinan reset/rollover meter.`
+            );
           }
 
           const usage = previous ? current - old : 0;
+
           payload[derived.usage[i]] = usage;
           total += usage;
         });
 
-        if (derived.total) payload[derived.total] = total;
-        if (!previous) status.textContent = 'Data pertama dianggap baseline; pemakaian otomatis dicatat 0.';
+        if (derived.total) {
+          payload[derived.total] = total;
+        }
+
+        if (!previous) {
+          status.textContent = 'Data pertama dianggap baseline; pemakaian otomatis dicatat 0.';
+        }
       }
 
-      const {error} = await client.from(cfg.table).insert(payload);
+      // Simpan ke database.
+      const {error} = await client
+        .from(cfg.table)
+        .insert(payload);
+
       if (error) throw error;
 
       status.textContent = 'Data berhasil disimpan.';
@@ -573,6 +662,7 @@ export async function refreshDataInput() {
 
     } catch (err) {
       status.textContent = `Gagal menyimpan: ${err?.message || err}`;
+
     } finally {
       save.disabled = false;
     }
