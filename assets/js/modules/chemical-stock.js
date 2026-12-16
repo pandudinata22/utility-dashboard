@@ -4,12 +4,20 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 }[c]));
 const fmt = v => Number(v || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+const fmtDateTime = v => {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('id-ID', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  });
+};
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 };
 let chart = null;
-let cache = { chemicals: [], stocks: [], transactions: [], pics: [] };
+let cache = { chemicals: [], stocks: [], transactions: [], pics: [], latestTransactions: [] };
 
 function getRange(periodArg) {
   const p = typeof periodArg === 'function' ? periodArg() : (periodArg || {});
@@ -107,7 +115,7 @@ function renderShell(root, range) {
 
       <section class="chem-panel">
         <div class="chem-panel-head"><div><h3>Stok Seluruh Chemical</h3><p>Posisi stok berdasarkan seluruh transaksi.</p></div></div>
-        <div class="chem-table-wrap"><table class="chem-table"><thead><tr><th>CHEMICAL</th><th>STOK</th><th>MINIMUM</th><th>STATUS</th></tr></thead><tbody id="chemStockRows"></tbody></table></div>
+        <div class="chem-table-wrap"><table class="chem-table"><thead><tr><th>CHEMICAL</th><th>STOK</th><th>MINIMUM</th><th>UPDATE TERAKHIR</th><th>SHIFT</th><th>PIC</th><th>STATUS</th></tr></thead><tbody id="chemStockRows"></tbody></table></div>
       </section>
 
       <section class="chem-grid-2">
@@ -116,6 +124,7 @@ function renderShell(root, range) {
           <form id="chemTransactionForm" class="chem-form-grid">
             <label class="chem-field">Chemical<select name="chemical_id" id="chemTxChemical" required></select></label>
             <label class="chem-field">Tanggal<input name="tanggal" type="date" value="${today()}" required></label>
+            <label class="chem-field">Shift<select name="shift" required><option value="">Pilih shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option><option value="3">Shift 3</option></select></label>
             <label class="chem-field">Jenis Transaksi<select name="jenis_transaksi" required><option value="IN">Masuk / Restock</option><option value="OUT">Keluar / Pemakaian</option><option value="OPENING">Stok Awal</option><option value="ADJUSTMENT">Penyesuaian (+)</option></select></label>
             <label class="chem-field">Jumlah<input name="jumlah" type="number" min="0.001" step="0.001" required placeholder="Contoh: 25"></label>
             <label class="chem-field">PIC<select name="pic" id="chemTxPic" required><option value="">Pilih PIC</option></select></label>
@@ -248,8 +257,17 @@ function renderAnalytics() {
 
   document.getElementById('chemStockRows').innerHTML = cache.stocks.length ? cache.stocks.map(s => {
     const low = Number(s.stok_sekarang) <= Number(s.stok_minimum);
-    return `<tr><td><b>${esc(s.nama_chemical)}</b><br><small>${esc(s.kategori||'')}</small></td><td>${fmt(s.stok_sekarang)} ${esc(s.satuan)}</td><td>${fmt(s.stok_minimum)} ${esc(s.satuan)}</td><td><span class="chem-pill ${low?'low':'ok'}">${low?'Stok Rendah':'Aman'}</span></td></tr>`;
-  }).join('') : `<tr><td colspan="4" class="chem-empty">Belum ada master chemical.</td></tr>`;
+    const latest = cache.latestTransactions.find(t => String(t.chemical_id) === String(s.chemical_id));
+    return `<tr>
+      <td><b>${esc(s.nama_chemical)}</b><br><small>${esc(s.kategori||'')}</small></td>
+      <td>${fmt(s.stok_sekarang)} ${esc(s.satuan)}</td>
+      <td>${fmt(s.stok_minimum)} ${esc(s.satuan)}</td>
+      <td>${fmtDateTime(latest?.waktu_submit)}</td>
+      <td>${latest?.shift ? `Shift ${esc(latest.shift)}` : '—'}</td>
+      <td>${esc(latest?.pic || '—')}</td>
+      <td><span class="chem-pill ${low?'low':'ok'}">${low?'Stok Rendah':'Aman'}</span></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="7" class="chem-empty">Belum ada master chemical.</td></tr>`;
 
   document.getElementById('chemHistoryRows').innerHTML = filtered.length ? filtered.slice().sort((a,b)=>`${b.tanggal}${b.waktu_submit}`.localeCompare(`${a.tanggal}${a.waktu_submit}`)).map(t => {
     const c = cache.chemicals.find(x=>String(x.id)===String(t.chemical_id));
@@ -263,14 +281,17 @@ async function loadData(sharedRange, useLocalFilter=false) {
   if (status) status.textContent = 'Memuat data Supabase…';
   try {
     const db = getClient();
-    const [chemRes,stockRes,picRes] = await Promise.all([
+    const [chemRes,stockRes,picRes,latestRes] = await Promise.all([
       db.from('master_chemical').select('*').eq('aktif',true).order('nama_chemical'),
       db.from('v_chemical_stock').select('*').order('nama_chemical'),
-      db.from('master_pic').select('nama').eq('aktif',true).order('nama')
+      db.from('master_pic').select('nama').eq('aktif',true).order('nama'),
+      db.from('chemical_transactions').select('chemical_id,waktu_submit,shift,pic')
+        .order('waktu_submit',{ascending:false}).limit(5000)
     ]);
     if (chemRes.error) throw chemRes.error;
     if (stockRes.error) throw stockRes.error;
     if (picRes.error) throw picRes.error;
+    if (latestRes.error) throw latestRes.error;
 
     let q = db.from('chemical_transactions').select('*').order('tanggal',{ascending:false}).order('waktu_submit',{ascending:false}).limit(5000);
     const from = useLocalFilter ? document.getElementById('chemFrom').value : sharedRange.from;
@@ -284,6 +305,13 @@ async function loadData(sharedRange, useLocalFilter=false) {
     cache.stocks = stockRes.data || [];
     cache.transactions = txRes.data || [];
     cache.pics = [...new Set((picRes.data || []).map(x => x.nama).filter(Boolean))];
+    const seenChemical = new Set();
+    cache.latestTransactions = (latestRes.data || []).filter(t => {
+      const key = String(t.chemical_id);
+      if (seenChemical.has(key)) return false;
+      seenChemical.add(key);
+      return true;
+    });
     renderSelectors();
     renderAnalytics();
     if (status) status.textContent = `${cache.transactions.length} transaksi dimuat.`;
@@ -302,6 +330,7 @@ async function saveTransaction(event) {
   const payload = {
     p_chemical_id: Number(fd.get('chemical_id')),
     p_tanggal: fd.get('tanggal'),
+    p_shift: Number(fd.get('shift')),
     p_jenis_transaksi: fd.get('jenis_transaksi'),
     p_jumlah: Number(fd.get('jumlah')),
     p_pic: String(fd.get('pic')||'').trim(),
@@ -309,6 +338,7 @@ async function saveTransaction(event) {
     p_keterangan: fd.get('keterangan')
   };
   if (!payload.p_chemical_id) { msg.textContent='Pilih chemical.'; return; }
+  if (![1,2,3].includes(payload.p_shift)) { msg.textContent='Pilih shift 1, 2, atau 3.'; return; }
   if (payload.p_jenis_transaksi === 'OUT' && !['WTP','Boiler'].includes(payload.p_area)) { msg.textContent='Untuk transaksi keluar, area WTP atau Boiler wajib dipilih.'; return; }
   if (!Number.isFinite(payload.p_jumlah) || payload.p_jumlah <= 0) { msg.textContent='Jumlah harus lebih dari nol.'; return; }
   button.disabled = true;
