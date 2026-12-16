@@ -200,7 +200,7 @@ function renderSelectors() {
   const select = document.getElementById('chemSelect');
   const tx = document.getElementById('chemTxChemical');
   const current = select.value;
-  const options = cache.chemicals.map(c => `<option value="${c.id}">${esc(c.nama_chemical)} (${esc(c.satuan)})</option>`).join('');
+  const options = cache.chemicals.map(c => `<option value="${c.id}">${esc(c.nama_chemical)}</option>`).join('');
   select.innerHTML = `<option value="">Semua Chemical</option>${options}`;
   tx.innerHTML = `<option value="">Pilih chemical</option>${options}`;
   if (cache.chemicals.some(c => String(c.id) === String(current))) {
