@@ -35,7 +35,7 @@ const refreshers = {
   explorer: refreshDataExplorer,
   master_batas: refreshMasterBatas,
   utility_maps: refreshUtilityMaps,
-  chemical-stock: refreshChemicalStock
+  'chemical-stock': refreshChemicalStock
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
