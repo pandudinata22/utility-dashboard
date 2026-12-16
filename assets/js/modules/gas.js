@@ -1,76 +1,44 @@
 
-import { getClient } from '../services/supabase-client.js';
+import { getClient, fetchMasterLimits } from '../services/supabase-client.js';
 
 const CFG = {
   table: 'gas',
   title: 'GAS MONITORING',
-  desc: 'Monitoring konsumsi gas dan tekanan gas.'
+  desc: 'Monitoring konsumsi gas, pembacaan EVC, tekanan, dan jumlah line aktif.',
+  params: [
+    ['pakai_gd67_m3', 'Pemakaian Gas GD 6/7', 'm³'],
+    ['tekanan_gd67_bar', 'Tekanan Gas GD 6/7', 'bar'],
+    ['pakai_gd4_m3', 'Pemakaian Gas GD 4', 'm³'],
+    ['tekanan_gd4_bar', 'Tekanan Gas GD 4', 'bar']
+  ],
+  texts: [
+    ['line_aktif', 'Line Aktif'],
+    ['jumlah_line', 'Jumlah Line']
+  ],
+  group: null
 };
 
-// =====================================
-// KONFIGURASI PARAMETER GAS
-// =====================================
-
-const PARAMS = [
-  {
-    field: 'pakai_gd67_m3',
-    label: 'Pemakaian Gas GD 6/7',
-    shortLabel: 'Pemakaian Gas GD 6/7',
-    unit: 'm³',
-    type: 'pemakaian'
-  },
-  {
-    field: 'tekanan_gd67_bar',
-    label: 'Tekanan Gas GD 6/7',
-    shortLabel: 'Tekanan Gas GD 6/7',
-    unit: 'bar',
-    type: 'tekanan'
-  },
-  {
-    field: 'pakai_gd4_m3',
-    label: 'Pemakaian Gas GD 4',
-    shortLabel: 'Pemakaian Gas GD 4',
-    unit: 'm³',
-    type: 'pemakaian'
-  },
-  {
-    field: 'tekanan_gd4_bar',
-    label: 'Tekanan Gas GD 4',
-    shortLabel: 'Tekanan Gas GD 4',
-    unit: 'bar',
-    type: 'tekanan'
-  }
-];
-
-const COLORS = [
-  '#2563eb',
-  '#16a34a',
-  '#f59e0b',
-  '#9333ea'
-];
-
 let rows = [];
-let latestRows = [];
-
+let limits = [];
 let period = {};
-
 let trendChart = null;
+let inspectionChart = null;
 
-let trendCategory = 'ALL';
-let trendType = 'ALL';
+let trendField = CFG.params[0]?.[0] || '';
+let trendGroup = 'ALL';
 
-// =====================================
-// HELPER
-// =====================================
+const CONSUMPTION_FIELDS = [
+  'pakai_gd67_m3',
+  'pakai_gd4_m3'
+];
 
-const fmt = value =>
-  Number(value).toLocaleString('id-ID', {
-    minimumFractionDigits: 0,
+const fmt = v =>
+  Number(v).toLocaleString('id-ID', {
     maximumFractionDigits: 2
   });
 
-const esc = value =>
-  String(value ?? '').replace(/[&<>"']/g, c => ({
+const esc = s =>
+  String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
@@ -78,162 +46,136 @@ const esc = value =>
     "'": '&#39;'
   }[c]));
 
-function dateOf(record) {
-  const raw = record?.waktu_submit ||
-    (
-      record?.tanggal && record?.jam
-        ? `${record.tanggal}T${record.jam}`
-        : null
-    );
-
-  if (!raw) return null;
-
-  const date = new Date(raw);
-
-  return Number.isNaN(date.getTime())
-    ? null
-    : date;
+function rule(field) {
+  return limits.find(
+    x => x.modul === CFG.table && x.field === field
+  );
 }
 
-function dateText(record) {
-  const date = dateOf(record);
+function status(field, value) {
+  const r = rule(field);
 
-  if (!date) return '—';
+  if (value == null || !r) return 'unknown';
 
-  return date.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
+  const n = Number(value);
+  const d = String(r.arah_alarm || '').toUpperCase();
 
-function hasValue(value) {
-  return value !== null &&
-    value !== undefined &&
-    value !== '';
-}
+  if (!Number.isFinite(n)) return 'unknown';
 
-// =====================================
-// MENCARI DATA TERAKHIR
-// =====================================
-
-function latestRecord(field, data = rows) {
-  return data.find(record =>
-    hasValue(record[field])
-  ) || null;
-}
-
-// =====================================
-// INFORMASI UPDATE
-// =====================================
-
-function updateInfo(record) {
-  if (!record) {
-    return `
-      <div class="gas-update">
-        Belum ada data update
-      </div>
-    `;
+  if (d === 'HIGH') {
+    return n > Number(r.crit_threshold)
+      ? 'critical'
+      : n > Number(r.warn_threshold)
+        ? 'warning'
+        : 'normal';
   }
 
-  return `
-    <div class="gas-update">
-      <div>Update: ${esc(dateText(record))}</div>
-      <div>
-        Shift ${esc(record.shift ?? '—')}
-        · PIC ${esc(record.pic || '—')}
-      </div>
-    </div>
-  `;
+  if (d === 'LOW') {
+    return n < Number(r.crit_threshold)
+      ? 'critical'
+      : n < Number(r.warn_threshold)
+        ? 'warning'
+        : 'normal';
+  }
+
+  if (d === 'RANGE') {
+    let x = r.range_threshold;
+
+    if (typeof x === 'string') {
+      try {
+        x = JSON.parse(x);
+      } catch {
+        return 'unknown';
+      }
+    }
+
+    if (!x) return 'unknown';
+
+    return n < Number(x.crit_low) ||
+      n > Number(x.crit_high)
+      ? 'critical'
+      : n < Number(x.warn_low) ||
+        n > Number(x.warn_high)
+        ? 'warning'
+        : 'normal';
+  }
+
+  return 'unknown';
 }
 
-// =====================================
-// PERHITUNGAN TOTAL PEMAKAIAN GAS
-// =====================================
+const statusText = s => ({
+  normal: 'Normal',
+  warning: 'Warning',
+  critical: 'Critical',
+  unknown: 'Belum ada batas'
+}[s] || s);
 
-function totalUsage(field) {
-  let total = 0;
-  let found = false;
 
-  rows.forEach(record => {
-    const raw = record[field];
-
-    if (!hasValue(raw)) return;
-
-    const value = Number(raw);
-
-    if (!Number.isFinite(value)) return;
-
-    total += value;
-    found = true;
-  });
-
-  return found ? total : null;
-}
-
-// =====================================
-// RENDER DASHBOARD
-// =====================================
+// =====================================================
+// RENDER UTAMA
+// =====================================================
 
 function render() {
   const pv = document.getElementById('pageView');
 
   pv.innerHTML = `
     <style>
-
-      .gas-grid {
+      .um-grid {
         display: grid;
-        grid-template-columns: repeat(4,minmax(0,1fr));
+        grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
         gap: 12px;
         margin: 14px 0;
       }
 
-      .gas-card,
-      .gas-panel {
+      .um-kpi,
+      .um-panel {
         background: var(--card,#fff);
         border: 1px solid var(--border,#e2e8f0);
         border-radius: 13px;
-        padding: 15px;
-        min-width: 0;
+        padding: 16px;
       }
 
-      .gas-card small {
+      .um-kpi small {
         display: block;
         color: var(--muted,#64748b);
-        font-size: 11px;
         margin-bottom: 8px;
       }
 
-      .gas-card strong {
+      .um-kpi strong {
         font-size: 24px;
-        overflow-wrap: anywhere;
       }
 
-      .gas-unit {
-        font-size: 12px;
-        font-weight: 400;
-        color: var(--muted,#64748b);
+      .um-pill {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 20px;
+        font-size: 11px;
+        background: #e2e8f0;
       }
 
-      .gas-update {
-        font-size: 10px;
-        line-height: 1.6;
-        color: var(--muted,#64748b);
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px solid var(--border,#e2e8f0);
+      .um-pill.normal {
+        background: #dcfce7;
+        color: #166534;
       }
 
-      .gas-toolbar {
+      .um-pill.warning {
+        background: #fef3c7;
+        color: #92400e;
+      }
+
+      .um-pill.critical {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+
+      .um-toolbar {
         display: flex;
         gap: 12px;
         flex-wrap: wrap;
         margin: 12px 0;
       }
 
-      .gas-toolbar label {
+      .um-toolbar label {
         display: flex;
         flex-direction: column;
         gap: 5px;
@@ -241,62 +183,47 @@ function render() {
         min-width: 180px;
       }
 
-      .gas-toolbar select {
+      .um-toolbar select {
         padding: 9px;
-        border: 1px solid var(--border,#e2e8f0);
+        border: 1px solid var(--border);
         border-radius: 8px;
-        background: var(--card,#fff);
+        background: var(--card);
         color: inherit;
       }
 
-      .gas-chart {
+      .um-chart {
         height: 320px;
         position: relative;
       }
 
-      .gas-chart canvas {
+      .um-chart canvas {
         width: 100% !important;
         height: 100% !important;
       }
 
-      .gas-heading {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+      .um-textgrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
         gap: 10px;
-        flex-wrap: wrap;
       }
 
-      .gas-heading h3 {
-        margin: 0;
+      .um-text {
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
       }
 
-      .gas-empty {
-        display: none;
-        position: absolute;
-        inset: 0;
-        place-items: center;
-        color: var(--muted,#64748b);
+      .um-text b {
+        display: block;
         font-size: 12px;
-        pointer-events: none;
+        margin-bottom: 6px;
       }
 
-      @media(max-width:760px) {
-        .gas-grid {
-          grid-template-columns: repeat(2,minmax(0,1fr));
-        }
-      }
-
-      @media(max-width:480px) {
-        .gas-grid {
-          grid-template-columns: 1fr;
-        }
-
-        .gas-chart {
+      @media(max-width:640px) {
+        .um-chart {
           height: 260px;
         }
       }
-
     </style>
 
     <div class="section-head">
@@ -307,252 +234,197 @@ function render() {
       <span class="tag">LIVE MONITORING</span>
     </div>
 
-    <!-- ================================= -->
-    <!-- GAS MONITORING CARDS -->
-    <!-- ================================= -->
+    <section class="um-grid" id="umKpis"></section>
 
-    <section>
-      <h3>Gas Monitoring</h3>
+    <section class="um-panel">
+      <h3>Parameter Trend</h3>
 
-      <p style="font-size:11px;color:var(--muted)">
-        Pemakaian mengikuti periode filter.
-        Tekanan menampilkan data terakhir yang tersedia.
-      </p>
-
-      <div class="gas-grid" id="gasKpis"></div>
-    </section>
-
-    <!-- ================================= -->
-    <!-- PARAMETER TREND -->
-    <!-- ================================= -->
-
-    <section class="gas-panel">
-
-      <div class="gas-heading">
-        <h3>Parameter Trend</h3>
-      </div>
-
-      <div class="gas-toolbar">
-
-        <label>
-          Category
-
-          <select id="gasCategory">
-            <option value="ALL">Semua</option>
-
-            <option value="pakai_gd67_m3">
-              Pemakaian Gas GD 6/7
-            </option>
-
-            <option value="pakai_gd4_m3">
-              Pemakaian Gas GD 4
-            </option>
-
-            <option value="tekanan_gd67_bar">
-              Tekanan Gas GD 6/7
-            </option>
-
-            <option value="tekanan_gd4_bar">
-              Tekanan Gas GD 4
-            </option>
-          </select>
-        </label>
-
+      <div class="um-toolbar">
         <label>
           Parameter
-
-          <select id="gasType">
-            <option value="ALL">Semua</option>
-            <option value="pemakaian">Pemakaian</option>
-            <option value="tekanan">Tekanan</option>
+          <select id="umField">
+            ${CFG.params.map(([f,n]) =>
+              `<option value="${f}">${n}</option>`
+            ).join('')}
           </select>
         </label>
-
       </div>
 
-      <div class="gas-chart">
-        <canvas id="gasTrend"></canvas>
-
-        <div class="gas-empty" id="gasTrendEmpty">
+      <div class="um-chart">
+        <canvas id="umTrend"></canvas>
+        <div class="chart-empty" id="umTrendEmpty">
           Belum ada data historis.
         </div>
       </div>
+    </section>
 
+    <section class="um-panel" style="margin-top:14px">
+      <h3>Operational Condition</h3>
+
+      <div class="um-textgrid" id="umTexts"></div>
+
+      <div class="um-toolbar">
+        <label>
+          Indikator
+          <select id="umInspect">
+            ${CFG.texts.map(([f,n]) =>
+              `<option value="${f}">${n}</option>`
+            ).join('')}
+          </select>
+        </label>
+      </div>
+
+      <div class="um-chart">
+        <canvas id="umInspectChart"></canvas>
+        <div class="chart-empty" id="umInspectEmpty">
+          Belum ada data inspeksi.
+        </div>
+      </div>
+    </section>
+
+    <section class="um-panel" style="margin-top:14px">
+      <h3>Data History</h3>
+
+      <div class="table-wrap">
+        <table>
+          <thead id="umHead"></thead>
+          <tbody id="umBody"></tbody>
+        </table>
+      </div>
     </section>
   `;
 
-  // =====================================
-  // FILTER CATEGORY
-  // =====================================
+  document.getElementById('umField').value = trendField;
 
-  const categorySelect =
-    document.getElementById('gasCategory');
-
-  categorySelect.value = trendCategory;
-
-  categorySelect.onchange = event => {
-    trendCategory = event.target.value;
-    drawTrend();
-  };
-
-  // =====================================
-  // FILTER PEMAKAIAN / TEKANAN
-  // =====================================
-
-  const typeSelect =
-    document.getElementById('gasType');
-
-  typeSelect.value = trendType;
-
-  typeSelect.onchange = event => {
-    trendType = event.target.value;
+  document.getElementById('umField').onchange = e => {
+    trendField = e.target.value;
     drawTrend();
   };
 
   drawKpis();
   drawTrend();
+  drawTexts();
+  drawHistory();
 }
 
-// =====================================
-// RENDER 4 KARTU GAS
-// =====================================
+
+// =====================================================
+// KPI CARDS
+// Nilai negatif pemakaian gas tidak ditampilkan.
+// Mengambil record valid terakhir.
+// =====================================================
 
 function drawKpis() {
-  const el = document.getElementById('gasKpis');
+  const el = document.getElementById('umKpis');
 
-  const cards = PARAMS.map(param => {
+  if (!rows.length) {
+    el.innerHTML = `
+      <div class="um-kpi">
+        Belum ada data pada periode ini.
+      </div>
+    `;
+    return;
+  }
 
-    // Pemakaian mengikuti periode filter.
-    if (param.type === 'pemakaian') {
+  el.innerHTML = CFG.params.map(([f, n, u]) => {
 
-      const value = totalUsage(param.field);
+    const isConsumption = CONSUMPTION_FIELDS.includes(f);
 
-      const record = latestRecord(param.field, rows);
+    const rec = rows.find(r => {
+      if (
+        r[f] === null ||
+        r[f] === undefined ||
+        r[f] === ''
+      ) {
+        return false;
+      }
 
-      return `
-        <article class="gas-card">
+      const value = Number(r[f]);
 
-          <small>${esc(param.label)}</small>
+      if (!Number.isFinite(value)) return false;
 
-          <strong>
-            ${value === null ? '—' : fmt(value)}
-            <span class="gas-unit">
-              ${esc(param.unit)}
-            </span>
-          </strong>
+      // Abaikan nilai negatif untuk pemakaian gas.
+      if (isConsumption && value < 0) return false;
 
-          ${updateInfo(record)}
+      return true;
+    });
 
-        </article>
-      `;
-    }
-
-    // Tekanan menggunakan data terakhir yang tersedia.
-    const record = latestRecord(param.field, latestRows);
-
-    const value = record?.[param.field];
+    const v = rec ? Number(rec[f]) : null;
+    const s = status(f, v);
 
     return `
-      <article class="gas-card">
-
-        <small>${esc(param.label)}</small>
+      <article class="um-kpi">
+        <small>${esc(n)}</small>
 
         <strong>
-          ${value == null ? '—' : fmt(value)}
-          <span class="gas-unit">
-            ${esc(param.unit)}
+          ${v === null ? '—' : fmt(v)}
+          <span style="font-size:12px">
+            ${esc(u || '')}
           </span>
         </strong>
 
-        ${updateInfo(record)}
+        <div style="margin-top:8px">
+          <span class="um-pill ${v === null ? 'unknown' : s}">
+            ${v === null ? 'Belum tersedia' : statusText(s)}
+          </span>
+        </div>
 
+        ${
+          rec
+            ? `<div style="font-size:10px;color:var(--muted,#64748b);margin-top:8px">
+                 Update: ${esc(rec.tanggal || '—')},
+                 ${esc(String(rec.jam || '').slice(0,5))}
+                 <br>
+                 Shift ${esc(rec.shift ?? '—')} · PIC ${esc(rec.pic ?? '—')}
+               </div>`
+            : ''
+        }
       </article>
     `;
-
-  });
-
-  el.innerHTML = cards.join('');
+  }).join('');
 }
 
-// =====================================
+
+// =====================================================
 // PARAMETER TREND
-// =====================================
+// Nilai negatif pemakaian gas dikeluarkan dari grafik.
+// =====================================================
 
 function drawTrend() {
-
   if (trendChart) {
     trendChart.destroy();
     trendChart = null;
   }
 
-  // Filter berdasarkan Category.
-  let selectedParams = PARAMS.filter(param =>
-    trendCategory === 'ALL' ||
-    param.field === trendCategory
-  );
+  const isConsumption = CONSUMPTION_FIELDS.includes(trendField);
 
-  // Filter berdasarkan jenis parameter.
-  if (trendType !== 'ALL') {
-    selectedParams = selectedParams.filter(param =>
-      param.type === trendType
-    );
-  }
+  const list = rows
+    .filter(r => {
+      const value = r[trendField];
 
-  // Urutkan data berdasarkan waktu.
-  const sortedRows = rows
-    .filter(record => dateOf(record))
+      if (
+        value === null ||
+        value === undefined ||
+        value === ''
+      ) {
+        return false;
+      }
+
+      const n = Number(value);
+
+      if (!Number.isFinite(n)) return false;
+
+      // Hanya berlaku untuk parameter pemakaian gas.
+      if (isConsumption && n < 0) return false;
+
+      return true;
+    })
     .slice()
-    .sort((a, b) =>
-      dateOf(a).getTime() - dateOf(b).getTime()
-    );
+    .reverse();
 
-  // Dataset grafik.
-  const datasets = selectedParams.map(param => {
+  const empty = document.getElementById('umTrendEmpty');
 
-    const colorIndex = PARAMS.findIndex(p =>
-      p.field === param.field
-    );
-
-    return {
-      label: param.label,
-
-      data: sortedRows.map(record => {
-
-        const raw = record[param.field];
-
-        if (!hasValue(raw)) return null;
-
-        const value = Number(raw);
-
-        return Number.isFinite(value)
-          ? value
-          : null;
-
-      }),
-
-      borderColor: COLORS[colorIndex],
-      backgroundColor: COLORS[colorIndex],
-
-      borderWidth: 2,
-
-      pointRadius: sortedRows.length > 80 ? 0 : 2,
-      pointHoverRadius: 4,
-
-      tension: 0.25,
-      fill: false,
-      spanGaps: true
-    };
-  });
-
-  const hasData = datasets.some(dataset =>
-    dataset.data.some(value =>
-      value !== null && Number.isFinite(value)
-    )
-  );
-
-  const empty = document.getElementById('gasTrendEmpty');
-
-  if (!hasData || !window.Chart) {
+  if (!list.length || !window.Chart) {
     empty.style.display = 'grid';
     return;
   }
@@ -560,194 +432,251 @@ function drawTrend() {
   empty.style.display = 'none';
 
   trendChart = new Chart(
-    document.getElementById('gasTrend'),
+    document.getElementById('umTrend'),
     {
       type: 'line',
 
       data: {
-        labels: sortedRows.map(record => {
+        labels: list.map(r =>
+          `${r.tanggal || ''} ${String(r.jam || '').slice(0,5)}`
+        ),
 
-          const date = dateOf(record);
+        datasets: [{
+          label:
+            CFG.params.find(x => x[0] === trendField)?.[1] ||
+            trendField,
 
-          return date.toLocaleString('id-ID', {
-            day: '2-digit',
-            month: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit'
-          });
+          data: list.map(r => Number(r[trendField])),
 
-        }),
-
-        datasets
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37,99,235,.12)',
+          fill: true,
+          tension: 0.25
+        }]
       },
 
       options: {
-
         responsive: true,
         maintainAspectRatio: false,
 
-        interaction: {
-          mode: 'index',
-          intersect: false
-        },
-
         plugins: {
-
           legend: {
-            display: true,
-            position: 'bottom'
+            display: true
           },
 
           tooltip: {
             callbacks: {
-              label: context => {
-
-                const param = selectedParams.find(p =>
-                  p.label === context.dataset.label
-                );
-
-                const value = context.parsed.y;
-
-                return `${context.dataset.label}: ${
-                  value == null ? '—' : fmt(value)
-                } ${param?.unit || ''}`;
-
-              }
+              label: context =>
+                `${context.dataset.label}: ${fmt(context.parsed.y)}`
             }
           }
-
-        },
-
-        scales: {
-
-          x: {
-            title: {
-              display: true,
-              text: 'Waktu'
-            },
-
-            ticks: {
-              maxTicksLimit: 10,
-              maxRotation: 0,
-              autoSkip: true
-            }
-          },
-
-          y: {
-            beginAtZero: true,
-
-            title: {
-              display: true,
-              text: 'Nilai Parameter'
-            }
-          }
-
         }
-
       }
     }
   );
 }
 
-// =====================================
-// REFRESH DATA SUPABASE
-// =====================================
+
+// =====================================================
+// OPERATIONAL CONDITION
+// =====================================================
+
+function drawTexts() {
+  const r = rows[0] || {};
+
+  document.getElementById('umTexts').innerHTML =
+    CFG.texts.length
+      ? CFG.texts.map(([f,n]) => `
+          <div class="um-text">
+            <b>${esc(n)}</b>
+            ${esc(r[f] ?? '—')}
+          </div>
+        `).join('')
+      : '<div class="um-text">Tidak ada indikator teks.</div>';
+
+  const field = CFG.texts[0]?.[0];
+  const sel = document.getElementById('umInspect');
+
+  if (!field) {
+    sel.parentElement.style.display = 'none';
+    document.getElementById('umInspectEmpty').style.display = 'grid';
+    return;
+  }
+
+  sel.value = field;
+  sel.onchange = drawInspection;
+
+  drawInspection();
+}
+
+
+// =====================================================
+// INSPECTION CHART
+// =====================================================
+
+function drawInspection() {
+  if (inspectionChart) {
+    inspectionChart.destroy();
+    inspectionChart = null;
+  }
+
+  const field = document.getElementById('umInspect').value;
+
+  const vals = rows.map(r =>
+    String(r[field] ?? '').toLowerCase()
+  );
+
+  const good = vals.filter(v =>
+    /tidak ada|normal|baik|aman|ok|selesai|off/.test(v)
+  ).length;
+
+  const bad = vals.filter(v =>
+    /bocor|abnormal|alarm|error|rusak|belum|buruk|ada/.test(v)
+  ).length;
+
+  const unknown = vals.length - good - bad;
+
+  const empty = document.getElementById('umInspectEmpty');
+
+  if (!rows.length || !window.Chart) {
+    empty.style.display = 'grid';
+    return;
+  }
+
+  empty.style.display = 'none';
+
+  inspectionChart = new Chart(
+    document.getElementById('umInspectChart'),
+    {
+      type: 'bar',
+
+      data: {
+        labels: [
+          'Baik / Normal',
+          'Perlu Perhatian',
+          'Tidak Terklasifikasi'
+        ],
+
+        datasets: [{
+          data: [good, bad, unknown],
+          backgroundColor: [
+            '#16a34a',
+            '#dc2626',
+            '#94a3b8'
+          ]
+        }]
+      },
+
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+
+        plugins: {
+          legend: {
+            display: false
+          }
+        },
+
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              precision: 0
+            }
+          }
+        }
+      }
+    }
+  );
+}
+
+
+// =====================================================
+// DATA HISTORY
+// Data asli tetap ditampilkan untuk kebutuhan audit.
+// =====================================================
+
+function drawHistory() {
+  const fields = [
+    'waktu_submit',
+    'shift',
+    'pic',
+    ...CFG.params.map(x => x[0]),
+    ...CFG.texts.map(x => x[0])
+  ];
+
+  document.getElementById('umHead').innerHTML =
+    '<tr>' +
+    fields.map(f =>
+      `<th>${esc(f.replaceAll('_',' ').toUpperCase())}</th>`
+    ).join('') +
+    '</tr>';
+
+  document.getElementById('umBody').innerHTML =
+    rows.length
+      ? rows.map(r =>
+          '<tr>' +
+          fields.map(f =>
+            `<td>${esc(r[f] ?? '—')}</td>`
+          ).join('') +
+          '</tr>'
+        ).join('')
+      : `
+          <tr>
+            <td colspan="${fields.length}" class="empty">
+              Belum ada data.
+            </td>
+          </tr>
+        `;
+}
+
+
+// =====================================================
+// LOAD DATA SUPABASE
+// =====================================================
 
 export async function refresh_gas(getPeriod) {
-
   try {
-
     period = typeof getPeriod === 'function'
       ? getPeriod()
       : getPeriod || {};
 
     const db = getClient();
 
-    // =================================
-    // QUERY DATA SESUAI PERIODE
-    // =================================
-
-    let periodQuery = db
+    let q = db
       .from(CFG.table)
       .select('*')
-      .order('waktu_submit', {
-        ascending: false
-      })
-      .limit(5000);
+      .order('waktu_submit', { ascending: false })
+      .limit(500);
 
     if (period.from) {
-      periodQuery = periodQuery.gte(
-        'tanggal',
-        period.from
-      );
+      q = q.gte('tanggal', period.from);
     }
 
     if (period.to) {
-      periodQuery = periodQuery.lte(
-        'tanggal',
-        period.to
-      );
+      q = q.lte('tanggal', period.to);
     }
 
-    // =================================
-    // QUERY DATA TERAKHIR TANPA FILTER
-    // Untuk kartu tekanan.
-    // =================================
+    const [res, lim] = await Promise.all([
+      q,
+      fetchMasterLimits()
+    ]);
 
-    const latestQuery = db
-      .from(CFG.table)
-      .select('*')
-      .order('waktu_submit', {
-        ascending: false
-      })
-      .limit(500);
+    if (res.error) throw res.error;
 
-    const [periodResult, latestResult] =
-      await Promise.all([
-        periodQuery,
-        latestQuery
-      ]);
-
-    if (periodResult.error) {
-      throw periodResult.error;
-    }
-
-    if (latestResult.error) {
-      throw latestResult.error;
-    }
-
-    // Data sesuai periode untuk pemakaian dan trend.
-    rows = (periodResult.data || [])
-      .slice()
-      .sort((a, b) =>
-        (dateOf(b)?.getTime() || 0) -
-        (dateOf(a)?.getTime() || 0)
-      );
-
-    // Data terbaru tanpa filter periode untuk tekanan.
-    latestRows = (latestResult.data || [])
-      .slice()
-      .sort((a, b) =>
-        (dateOf(b)?.getTime() || 0) -
-        (dateOf(a)?.getTime() || 0)
-      );
+    rows = res.data || [];
+    limits = lim || [];
 
     render();
 
-  } catch (error) {
+  } catch (e) {
+    document.getElementById('pageView').innerHTML = `
+      <section class="card panel">
+        <h3>Gagal memuat ${CFG.title}</h3>
+        <p>${esc(e.message || e)}</p>
+      </section>
+    `;
 
-    const pv = document.getElementById('pageView');
-
-    if (pv) {
-      pv.innerHTML = `
-        <section class="card panel">
-          <h3>Gagal memuat ${CFG.title}</h3>
-          <p>${esc(error?.message || error)}</p>
-        </section>
-      `;
-    }
-
-    console.error(error);
-
+    console.error(e);
   }
 }
