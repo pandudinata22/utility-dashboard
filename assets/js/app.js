@@ -14,6 +14,7 @@ import { refreshDataInput } from './modules/data-input.js';
 import { refreshDataExplorer } from './modules/data-explorer.js';
 import { refreshMasterBatas } from './modules/master-batas.js';
 import { refreshUtilityMaps } from './modules/utility-maps.js';
+import { refreshChemicalStock } from './modules/chemical-stock.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -33,7 +34,8 @@ const refreshers = {
   input: refreshDataInput,
   explorer: refreshDataExplorer,
   master_batas: refreshMasterBatas,
-  utility_maps: refreshUtilityMaps
+  utility_maps: refreshUtilityMaps,
+  chemical-stock: refreshChemicalStock
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
