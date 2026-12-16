@@ -1,4 +1,6 @@
+
 import {
+    getClient,
     checkConnection,
     countByDate,
     fetchView,
@@ -48,6 +50,46 @@ function status(msg, state = 'pending') {
 
 function sum(rows) {
     return rows.reduce((a, r) => a + (Number(r.total_pakai) || 0), 0);
+}
+
+// Faktor pengali sama dengan modul energy.js.
+const ENERGY_METERS = [
+    { wbp: 'pakai_147_wbp', lwbp: 'pakai_147_lwbp', multiplier: 50 },
+    { wbp: 'pakai_197_wbp', lwbp: 'pakai_197_lwbp', multiplier: 60 },
+    { wbp: 'pakai_555_wbp', lwbp: 'pakai_555_lwbp', multiplier: 2000 }
+];
+
+// Hitung pemakaian listrik seluruh meter.
+function calculateEnergyRow(record) {
+    return ENERGY_METERS.reduce((total, meter) => {
+        const wbp = Number(record[meter.wbp]) || 0;
+        const lwbp = Number(record[meter.lwbp]) || 0;
+
+        return total + (wbp + lwbp) * meter.multiplier;
+    }, 0);
+}
+
+// Kelompokkan pemakaian energi berdasarkan tanggal untuk grafik.
+function buildDailyEnergyRows(records) {
+    const daily = new Map();
+
+    records.forEach(record => {
+        if (!record.tanggal) return;
+
+        const value = calculateEnergyRow(record);
+
+        daily.set(
+            record.tanggal,
+            (daily.get(record.tanggal) || 0) + value
+        );
+    });
+
+    return [...daily.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([tanggal, total_pakai]) => ({
+            tanggal,
+            total_pakai
+        }));
 }
 
 function defaults() {
@@ -161,7 +203,6 @@ function evaluate(recordOrRecords, limits, table, airBaseline = null) {
         };
     }
 
-    // Evaluasi khusus modul Air menggunakan baseline historis.
     if (table === 'air') {
         if (!airBaseline || airBaseline.total_pakai == null) {
             return {
@@ -219,21 +260,18 @@ function evaluate(recordOrRecords, limits, table, airBaseline = null) {
     }
 
     const masterModule = {
-    n2_generator: 'n2'
-}[table] || table;
+        n2_generator: 'n2'
+    }[table] || table;
 
-const rules = limits.filter(
-    x => x.modul === masterModule
-);
+    const rules = limits.filter(
+        x => x.modul === masterModule
+    );
 
     let worst = 'normal';
     const issues = [];
     let checked = 0;
 
     for (const r of rules) {
-        // Cari nilai terakhir yang benar-benar terisi untuk setiap parameter.
-        // Record terbaru boleh NULL (misalnya equipment sedang IDLE); gunakan
-        // pembacaan valid sebelumnya untuk parameter tersebut.
         const sourceRecord = records.find(item => {
             const candidate = item?.[r.field];
             return candidate != null && candidate !== '' && typeof candidate !== 'boolean'
@@ -439,9 +477,23 @@ export async function refreshOverview(getPeriod) {
 
         await checkConnection();
 
+        const db = getClient();
+
+        let energyQuery = db
+            .from('energi')
+            .select(
+                'tanggal,pakai_147_wbp,pakai_147_lwbp,' +
+                'pakai_197_wbp,pakai_197_lwbp,' +
+                'pakai_555_wbp,pakai_555_lwbp'
+            )
+            .order('tanggal', { ascending: true });
+
+        if (from) energyQuery = energyQuery.gte('tanggal', from);
+        if (to) energyQuery = energyQuery.lte('tanggal', to);
+
         const [
             counts,
-            energy,
+            energyRawResult,
             gas,
             water,
             fresh,
@@ -451,7 +503,7 @@ export async function refreshOverview(getPeriod) {
             airBaseline
         ] = await Promise.all([
             Promise.all(modules.map(([table]) => countByDate(table, from, to))),
-            fetchView('v_energi_harian', from, to),
+            energyQuery,
             fetchView('v_gas_harian', from, to),
             fetchView('v_air_harian', from, to),
             fetchFreshness(),
@@ -461,8 +513,18 @@ export async function refreshOverview(getPeriod) {
             fetchAirBaseline()
         ]);
 
+        if (energyRawResult.error) {
+            throw new Error(`Baca tabel energi: ${energyRawResult.error.message}`);
+        }
+
+        const energyRaw = energyRawResult.data || [];
+        const energy = buildDailyEnergyRows(energyRaw);
+
         const totals = {
-            energy: sum(energy),
+            energy: energyRaw.reduce(
+                (total, record) => total + calculateEnergyRow(record),
+                0
+            ),
             gas: sum(gas),
             water: sum(water)
         };
