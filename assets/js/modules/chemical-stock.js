@@ -9,7 +9,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 };
 let chart = null;
-let cache = { chemicals: [], stocks: [], transactions: [] };
+let cache = { chemicals: [], stocks: [], transactions: [], pics: [] };
 
 function getRange(periodArg) {
   const p = typeof periodArg === 'function' ? periodArg() : (periodArg || {});
@@ -26,7 +26,7 @@ function setHeading() {
 function styles() {
   return `
   <style>
-    .chem-wrap{display:grid;gap:18px}
+    .chem-wrap{display:grid;gap:18px}\n    #chemAreaPanel[hidden]{display:none!important}
     .chem-filter,.chem-card,.chem-panel{background:#fff;border:1px solid #e5eaf1;border-radius:16px;padding:18px;box-shadow:0 5px 18px rgba(15,23,42,.035)}
     .chem-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
     .chem-field{display:grid;gap:6px;font-size:12px;font-weight:650;color:#475569}
@@ -92,31 +92,22 @@ function renderShell(root, range) {
         <article class="chem-card"><div class="chem-kpi-label">Total Pemakaian</div><div class="chem-kpi-value" id="chemOut">—</div><div class="chem-kpi-note" id="chemOutUnit">Periode terpilih</div></article>
       </section>
 
-      <section class="chem-panel">
-        <div class="chem-panel-head"><div><h3>Pemakaian Berdasarkan Area</h3><p>Pemisahan pemakaian WTP dan Boiler untuk chemical yang dipilih.</p></div></div>
+      <section class="chem-panel" id="chemAreaPanel" hidden>
+        <div class="chem-panel-head"><div><h3>Pemakaian Garam Krosok Berdasarkan Area</h3><p>Pemisahan pemakaian Garam Krosok untuk WTP dan Boiler.</p></div></div>
         <div class="chem-kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
           <article class="chem-card"><div class="chem-kpi-label">Pemakaian WTP</div><div class="chem-kpi-value" id="chemOutWtp">—</div><div class="chem-kpi-note" id="chemOutWtpUnit">Pilih chemical</div></article>
           <article class="chem-card"><div class="chem-kpi-label">Pemakaian Boiler</div><div class="chem-kpi-value" id="chemOutBoiler">—</div><div class="chem-kpi-note" id="chemOutBoilerUnit">Pilih chemical</div></article>
         </div>
       </section>
 
-      <section class="chem-grid-2">
-        <section class="chem-panel">
-          <div class="chem-panel-head"><div><h3>Tren Pemakaian Chemical</h3><p>Akumulasi transaksi keluar per tanggal.</p></div></div>
-          <div style="height:270px"><canvas id="chemTrend"></canvas></div>
-        </section>
-        <section class="chem-panel">
-          <div class="chem-panel-head"><div><h3>Stok Seluruh Chemical</h3><p>Posisi stok berdasarkan seluruh transaksi.</p></div></div>
-          <div class="chem-table-wrap"><table class="chem-table"><thead><tr><th>CHEMICAL</th><th>STOK</th><th>MINIMUM</th><th>STATUS</th></tr></thead><tbody id="chemStockRows"></tbody></table></div>
-        </section>
+      <section class="chem-panel">
+        <div class="chem-panel-head"><div><h3>Tren Pemakaian Chemical</h3><p>Akumulasi transaksi keluar sesuai filter chemical dan tanggal di atas.</p></div></div>
+        <div style="height:300px"><canvas id="chemTrend"></canvas></div>
       </section>
 
       <section class="chem-panel">
-        <div class="chem-panel-head"><div><h3>Riwayat Transaksi</h3><p>Catatan masuk, keluar, saldo awal, dan penyesuaian stok.</p></div><button class="chem-btn secondary" id="chemExport">Export CSV</button></div>
-        <div class="chem-table-wrap"><table class="chem-table">
-          <thead><tr><th>TANGGAL</th><th>CHEMICAL</th><th>TRANSAKSI</th><th>JUMLAH</th><th>STOK SEBELUM</th><th>STOK SESUDAH</th><th>PIC</th><th>AREA</th><th>KETERANGAN</th></tr></thead>
-          <tbody id="chemHistoryRows"><tr><td colspan="9" class="chem-empty">Memuat transaksi…</td></tr></tbody>
-        </table></div>
+        <div class="chem-panel-head"><div><h3>Stok Seluruh Chemical</h3><p>Posisi stok berdasarkan seluruh transaksi.</p></div></div>
+        <div class="chem-table-wrap"><table class="chem-table"><thead><tr><th>CHEMICAL</th><th>STOK</th><th>MINIMUM</th><th>STATUS</th></tr></thead><tbody id="chemStockRows"></tbody></table></div>
       </section>
 
       <section class="chem-grid-2">
@@ -127,7 +118,7 @@ function renderShell(root, range) {
             <label class="chem-field">Tanggal<input name="tanggal" type="date" value="${today()}" required></label>
             <label class="chem-field">Jenis Transaksi<select name="jenis_transaksi" required><option value="IN">Masuk / Restock</option><option value="OUT">Keluar / Pemakaian</option><option value="OPENING">Stok Awal</option><option value="ADJUSTMENT">Penyesuaian (+)</option></select></label>
             <label class="chem-field">Jumlah<input name="jumlah" type="number" min="0.001" step="0.001" required placeholder="Contoh: 25"></label>
-            <label class="chem-field">PIC<input name="pic" required list="chemPicList" placeholder="Nama PIC"><datalist id="chemPicList"></datalist></label>
+            <label class="chem-field">PIC<select name="pic" id="chemTxPic" required><option value="">Pilih PIC</option></select></label>
             <label class="chem-field">Area Pemakaian<select name="area" id="chemTxArea"><option value="">Pilih area</option><option value="WTP">WTP</option><option value="Boiler">Boiler</option></select></label>
             <label class="chem-field chem-span-2">Keterangan<textarea name="keterangan" placeholder="Contoh: Refill WTP, pemakaian harian, penerimaan supplier"></textarea></label>
             <div class="chem-actions chem-span-2"><button class="chem-btn" type="submit" id="chemSave">Simpan Transaksi</button><span class="chem-msg" id="chemTxMessage"></span></div>
@@ -146,6 +137,14 @@ function renderShell(root, range) {
             <div class="chem-actions chem-span-2"><button class="chem-btn" type="submit" id="chemMasterSave">Tambah Chemical</button><span class="chem-msg" id="chemMasterMessage"></span></div>
           </form>
         </section>
+      </section>
+
+      <section class="chem-panel">
+        <div class="chem-panel-head"><div><h3>Riwayat Transaksi</h3><p>Catatan masuk, keluar, saldo awal, dan penyesuaian stok.</p></div><button class="chem-btn secondary" id="chemExport">Export CSV</button></div>
+        <div class="chem-table-wrap"><table class="chem-table">
+          <thead><tr><th>TANGGAL</th><th>CHEMICAL</th><th>TRANSAKSI</th><th>JUMLAH</th><th>STOK SEBELUM</th><th>STOK SESUDAH</th><th>PIC</th><th>AREA</th><th>KETERANGAN</th></tr></thead>
+          <tbody id="chemHistoryRows"><tr><td colspan="9" class="chem-empty">Memuat transaksi…</td></tr></tbody>
+        </table></div>
       </section>
     </div>`;
 
@@ -201,8 +200,13 @@ function renderSelectors() {
     // Default ke chemical pertama agar grafik dan KPI tidak menjumlahkan satuan berbeda.
     select.value = String(cache.chemicals[0].id);
   }
-  const picList = document.getElementById('chemPicList');
-  if (picList) picList.innerHTML = [...new Set(cache.transactions.map(t => t.pic).filter(Boolean))].map(p => `<option value="${esc(p)}">`).join('');
+  const picSelect = document.getElementById('chemTxPic');
+  if (picSelect) {
+    const selectedPic = picSelect.value;
+    picSelect.innerHTML = '<option value="">Pilih PIC</option>' +
+      cache.pics.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    if (cache.pics.includes(selectedPic)) picSelect.value = selectedPic;
+  }
 }
 function renderAnalytics() {
   const id = selectedChemicalId();
@@ -212,6 +216,9 @@ function renderAnalytics() {
   const totalIn = sumType('IN');
   const totalOut = sumType('OUT');
   const stock = chosen ? cache.stocks.find(s => String(s.chemical_id) === String(id)) : null;
+  const isGaramKrosok = (chosen?.nama_chemical || '').trim().toLowerCase() === 'garam krosok';
+  const areaPanel = document.getElementById('chemAreaPanel');
+  if (areaPanel) areaPanel.hidden = !isGaramKrosok;
 
   document.getElementById('chemKinds').textContent = cache.chemicals.length;
   document.getElementById('chemStock').textContent = chosen ? fmt(stock?.stok_sekarang) : '—';
@@ -256,12 +263,14 @@ async function loadData(sharedRange, useLocalFilter=false) {
   if (status) status.textContent = 'Memuat data Supabase…';
   try {
     const db = getClient();
-    const [chemRes,stockRes] = await Promise.all([
+    const [chemRes,stockRes,picRes] = await Promise.all([
       db.from('master_chemical').select('*').eq('aktif',true).order('nama_chemical'),
-      db.from('v_chemical_stock').select('*').order('nama_chemical')
+      db.from('v_chemical_stock').select('*').order('nama_chemical'),
+      db.from('master_pic').select('nama').eq('aktif',true).order('nama')
     ]);
     if (chemRes.error) throw chemRes.error;
     if (stockRes.error) throw stockRes.error;
+    if (picRes.error) throw picRes.error;
 
     let q = db.from('chemical_transactions').select('*').order('tanggal',{ascending:false}).order('waktu_submit',{ascending:false}).limit(5000);
     const from = useLocalFilter ? document.getElementById('chemFrom').value : sharedRange.from;
@@ -274,6 +283,7 @@ async function loadData(sharedRange, useLocalFilter=false) {
     cache.chemicals = chemRes.data || [];
     cache.stocks = stockRes.data || [];
     cache.transactions = txRes.data || [];
+    cache.pics = [...new Set((picRes.data || []).map(x => x.nama).filter(Boolean))];
     renderSelectors();
     renderAnalytics();
     if (status) status.textContent = `${cache.transactions.length} transaksi dimuat.`;
