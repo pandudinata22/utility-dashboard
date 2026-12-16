@@ -29,6 +29,7 @@ const NUMERIC_GROUPS = [
     label: 'RO & Kualitas Air',
     fields: [
       ['mmf_inlet_kgcm2', 'MMF Inlet', 'kg/cm²'],
+      ['ph', 'pH', ''],
       ['tds_ppm', 'TDS', 'ppm'],
       ['konduktivitas_us', 'Konduktivitas', 'µS/cm'],
       ['permeate_ro_lpm', 'RO Permeate', 'LPM'],
