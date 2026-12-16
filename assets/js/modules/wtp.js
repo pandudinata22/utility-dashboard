@@ -10,8 +10,8 @@ const NUMERIC_GROUPS = [
     fields: [
       ['arus_hpp_a', 'Arus HPP', 'A'],
       ['arus_booster_a', 'Arus Booster', 'A'],
-      ['arus_dist_gd4_a', 'Arus Distribusi GD4', 'A'],
-      ['arus_dist_gd67_a', 'Arus Distribusi GD6/7', 'A']
+      ['arus_dist_gd4', 'Arus Distribusi GD4', 'A'],
+      ['arus_dist_gd67', 'Arus Distribusi GD6/7', 'A']
     ]
   },
   {
@@ -34,8 +34,8 @@ const NUMERIC_GROUPS = [
       ['konduktivitas_us', 'Konduktivitas', 'µS/cm'],
       ['permeate_ro_lpm', 'RO Permeate', 'LPM'],
       ['reject_ro_lpm', 'RO Reject', 'LPM'],
-      ['ro_pressure_kgcm2', 'RO Pressure', 'kg/cm²'],
-      ['cartridge_pressure_kgcm2', 'Cartridge Pressure', 'kg/cm²']
+      ['ro_pressure_kgcm2', 'RO Pressure', 'Bar'],
+      ['cartridge_pressure_kgcm2', 'Cartridge Pressure', 'Bar']
     ]
   },
   {
