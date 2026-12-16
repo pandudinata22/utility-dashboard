@@ -10,8 +10,8 @@ const NUMERIC_GROUPS = [
     fields: [
       ['arus_hpp_a', 'Arus HPP', 'A'],
       ['arus_booster_a', 'Arus Booster', 'A'],
-      ['arus_distribusi_gd4', 'Arus Distribusi GD4', 'A'],
-      ['arus_distribusi_gd67', 'Arus Distribusi GD6/7', 'A']
+      ['arus_dist_gd4_a', 'Arus Distribusi GD4', 'A'],
+      ['arus_dist_gd67_a', 'Arus Distribusi GD6/7', 'A']
     ]
   },
   {
