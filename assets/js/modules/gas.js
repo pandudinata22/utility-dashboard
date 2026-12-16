@@ -5,33 +5,55 @@ const CFG = {
   table: 'gas',
   factorTable: 'gas_mmbtu_factor',
   title: 'GAS MONITORING',
-  desc: 'Monitoring konsumsi gas, tekanan, dan energi gas.',
-  params: [
-    ['pakai_gd67_m3', 'Pemakaian Gas GD 6/7', 'm³'],
-    ['tekanan_gd67_bar', 'Tekanan Gas GD 6/7', 'bar'],
-    ['pakai_gd4_m3', 'Pemakaian Gas GD 4', 'm³'],
-    ['tekanan_gd4_bar', 'Tekanan Gas GD 4', 'bar']
-  ]
+  desc: 'Monitoring konsumsi gas, tekanan, dan energi gas.'
 };
 
-const CONSUMPTION_FIELDS = [
-  'pakai_gd67_m3',
-  'pakai_gd4_m3'
-];
+const PRS = {
+  prs1: {
+    label: 'PRS 1',
+    name: 'GD 6/7',
+    usage: 'pakai_gd67_m3',
+    pressure: 'tekanan_gd67_bar'
+  },
+  prs2: {
+    label: 'PRS 2',
+    name: 'GD 4',
+    usage: 'pakai_gd4_m3',
+    pressure: 'tekanan_gd4_bar'
+  }
+};
+
+const PARAMETERS = {
+  pemakaian: {
+    label: 'Pemakaian',
+    unit: 'm³'
+  },
+  mmbtu: {
+    label: 'MMBTU',
+    unit: 'MMBTU'
+  },
+  tekanan: {
+    label: 'Tekanan',
+    unit: 'bar'
+  }
+};
 
 let rows = [];
 let factors = [];
 let period = {};
-let trendChart = null;
-let trendField = CFG.params[0][0];
 
-const fmt = (v, digits = 2) =>
-  Number(v).toLocaleString('id-ID', {
+let trendChart = null;
+
+let trendCategory = 'ALL';
+let trendParameter = 'pemakaian';
+
+const fmt = (value, digits = 2) =>
+  Number(value).toLocaleString('id-ID', {
     maximumFractionDigits: digits
   });
 
-const esc = s =>
-  String(s ?? '').replace(/[&<>"']/g, c => ({
+const esc = value =>
+  String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
@@ -39,19 +61,27 @@ const esc = s =>
     "'": '&#39;'
   }[c]));
 
-function validNumber(value) {
-  if (value === null || value === undefined || value === '') {
-    return false;
-  }
+// =====================================================
+// VALIDASI DATA
+// =====================================================
 
-  return Number.isFinite(Number(value));
+function validNumber(value) {
+  return (
+    value !== null &&
+    value !== undefined &&
+    value !== '' &&
+    Number.isFinite(Number(value))
+  );
 }
 
-function isValidConsumption(value) {
+function validConsumption(value) {
   return validNumber(value) && Number(value) >= 0;
 }
 
-// Mengambil faktor berdasarkan bulan data gas.
+// =====================================================
+// FAKTOR MMBTU BERDASARKAN BULAN
+// =====================================================
+
 function getFactorByDate(date) {
   if (!date) return null;
 
@@ -61,35 +91,88 @@ function getFactorByDate(date) {
     String(item.bulan).slice(0, 7) === month
   );
 
-  return factor ? Number(factor.faktor_mmbtu) : null;
+  if (!factor) return null;
+
+  const value = Number(factor.faktor_mmbtu);
+
+  return Number.isFinite(value) && value > 0
+    ? value
+    : null;
 }
 
-// Mengambil record terbaru yang memiliki nilai valid.
-function getLatestRecord(field) {
+function calculateMMBTU(row, prsKey) {
+  const prs = PRS[prsKey];
+
+  if (!row || !validConsumption(row[prs.usage])) {
+    return null;
+  }
+
+  const factor = getFactorByDate(row.tanggal);
+
+  if (factor === null) return null;
+
+  return Number(row[prs.usage]) * factor;
+}
+
+// =====================================================
+// NILAI PARAMETER
+// =====================================================
+
+function getParameterValue(row, prsKey, parameter) {
+  const prs = PRS[prsKey];
+
+  if (!row) return null;
+
+  if (parameter === 'pemakaian') {
+    return validConsumption(row[prs.usage])
+      ? Number(row[prs.usage])
+      : null;
+  }
+
+  if (parameter === 'tekanan') {
+    return validNumber(row[prs.pressure])
+      ? Number(row[prs.pressure])
+      : null;
+  }
+
+  if (parameter === 'mmbtu') {
+    return calculateMMBTU(row, prsKey);
+  }
+
+  return null;
+}
+
+// =====================================================
+// RECORD TERBARU YANG VALID
+// =====================================================
+
+function getLatestRecord(field, consumption = false) {
   return rows.find(row => {
-    if (CONSUMPTION_FIELDS.includes(field)) {
-      return isValidConsumption(row[field]);
+    if (consumption) {
+      return validConsumption(row[field]);
     }
 
     return validNumber(row[field]);
   }) || null;
 }
 
-// Menghitung MMBTU berdasarkan tanggal record.
-function calculateMMBTU(field) {
-  const record = getLatestRecord(field);
+function getLatestMMBTU(prsKey) {
+  const prs = PRS[prsKey];
 
-  if (!record) {
-    return null;
-  }
+  const record = rows.find(row => {
+    const usage = row[prs.usage];
 
-  const factor = getFactorByDate(record.tanggal);
+    if (!validConsumption(usage)) return false;
 
-  if (factor === null || !Number.isFinite(factor)) {
-    return null;
-  }
+    return getFactorByDate(row.tanggal) !== null;
+  });
 
-  return Number(record[field]) * factor;
+  if (!record) return null;
+
+  return {
+    value: calculateMMBTU(record, prsKey),
+    record
+  };
 }
 
 // =====================================================
@@ -163,7 +246,7 @@ function render() {
       }
 
       .um-chart {
-        height: 320px;
+        height: 340px;
         position: relative;
       }
 
@@ -186,7 +269,7 @@ function render() {
         }
 
         .um-chart {
-          height: 260px;
+          height: 270px;
         }
       }
     </style>
@@ -205,14 +288,25 @@ function render() {
       <h3>Parameter Trend</h3>
 
       <div class="um-toolbar">
+
         <label>
-          Parameter
-          <select id="umField">
-            ${CFG.params.map(([f,n]) =>
-              `<option value="${f}">${n}</option>`
-            ).join('')}
+          Kategori
+          <select id="umCategory">
+            <option value="ALL">Semua</option>
+            <option value="prs1">PRS 1</option>
+            <option value="prs2">PRS 2</option>
           </select>
         </label>
+
+        <label>
+          Parameter
+          <select id="umParameter">
+            <option value="pemakaian">Pemakaian</option>
+            <option value="mmbtu">MMBTU</option>
+            <option value="tekanan">Tekanan</option>
+          </select>
+        </label>
+
       </div>
 
       <div class="um-chart">
@@ -225,10 +319,19 @@ function render() {
     </section>
   `;
 
-  document.getElementById('umField').value = trendField;
+  const categorySelect = document.getElementById('umCategory');
+  const parameterSelect = document.getElementById('umParameter');
 
-  document.getElementById('umField').onchange = e => {
-    trendField = e.target.value;
+  categorySelect.value = trendCategory;
+  parameterSelect.value = trendParameter;
+
+  categorySelect.onchange = event => {
+    trendCategory = event.target.value;
+    drawTrend();
+  };
+
+  parameterSelect.onchange = event => {
+    trendParameter = event.target.value;
     drawTrend();
   };
 
@@ -240,96 +343,153 @@ function render() {
 // KPI CARDS
 // =====================================================
 
+function createKpi(title, value, unit, record) {
+  const available =
+    value !== null &&
+    value !== undefined &&
+    Number.isFinite(Number(value));
+
+  return `
+    <article class="um-kpi">
+      <small>${esc(title)}</small>
+
+      <strong>
+        ${available ? fmt(value, 4) : '—'}
+        <span class="unit">${esc(unit)}</span>
+      </strong>
+
+      ${
+        record
+          ? `
+            <div class="meta">
+              Update: ${esc(record.tanggal || '—')},
+              ${esc(String(record.jam || '').slice(0,5))}
+              <br>
+              Shift ${esc(record.shift ?? '—')}
+              · PIC ${esc(record.pic ?? '—')}
+            </div>
+          `
+          : `
+            <div class="meta">Belum tersedia</div>
+          `
+      }
+    </article>
+  `;
+}
+
 function drawKpis() {
   const el = document.getElementById('umKpis');
 
-  const gd67Usage = getLatestRecord('pakai_gd67_m3');
-  const gd67Pressure = getLatestRecord('tekanan_gd67_bar');
-  const gd4Usage = getLatestRecord('pakai_gd4_m3');
-  const gd4Pressure = getLatestRecord('tekanan_gd4_bar');
+  const gd67Usage = getLatestRecord(
+    PRS.prs1.usage,
+    true
+  );
 
-  const gd67MMBTU = calculateMMBTU('pakai_gd67_m3');
-  const gd4MMBTU = calculateMMBTU('pakai_gd4_m3');
+  const gd67Pressure = getLatestRecord(
+    PRS.prs1.pressure
+  );
 
-  const cards = [
-    {
-      title: 'Pemakaian Gas GD 6/7',
-      value: gd67Usage?.pakai_gd67_m3,
-      unit: 'm³',
-      record: gd67Usage
-    },
-    {
-      title: 'Tekanan Gas GD 6/7',
-      value: gd67Pressure?.tekanan_gd67_bar,
-      unit: 'bar',
-      record: gd67Pressure
-    },
-    {
-      title: 'MMBTU GD 6/7',
-      value: gd67MMBTU,
-      unit: 'MMBTU',
-      record: gd67Usage
-    },
-    {
-      title: 'Pemakaian Gas GD 4',
-      value: gd4Usage?.pakai_gd4_m3,
-      unit: 'm³',
-      record: gd4Usage
-    },
-    {
-      title: 'Tekanan Gas GD 4',
-      value: gd4Pressure?.tekanan_gd4_bar,
-      unit: 'bar',
-      record: gd4Pressure
-    },
-    {
-      title: 'MMBTU GD 4',
-      value: gd4MMBTU,
-      unit: 'MMBTU',
-      record: gd4Usage
-    }
-  ];
+  const gd4Usage = getLatestRecord(
+    PRS.prs2.usage,
+    true
+  );
 
-  el.innerHTML = cards.map(card => {
-    const available =
-      card.value !== null &&
-      card.value !== undefined &&
-      Number.isFinite(Number(card.value));
+  const gd4Pressure = getLatestRecord(
+    PRS.prs2.pressure
+  );
 
-    const date = card.record?.tanggal || '—';
-    const jam = String(card.record?.jam || '').slice(0, 5);
+  const gd67MMBTU = getLatestMMBTU('prs1');
+  const gd4MMBTU = getLatestMMBTU('prs2');
 
-    return `
-      <article class="um-kpi">
-        <small>${esc(card.title)}</small>
+  el.innerHTML = [
+    createKpi(
+      'Pemakaian Gas GD 6/7',
+      gd67Usage?.[PRS.prs1.usage] ?? null,
+      'm³',
+      gd67Usage
+    ),
 
-        <strong>
-          ${available ? fmt(card.value, 4) : '—'}
-          <span class="unit">${esc(card.unit)}</span>
-        </strong>
+    createKpi(
+      'Tekanan Gas GD 6/7',
+      gd67Pressure?.[PRS.prs1.pressure] ?? null,
+      'bar',
+      gd67Pressure
+    ),
 
-        ${
-          card.record
-            ? `
-              <div class="meta">
-                Update: ${esc(date)}, ${esc(jam)}
-                <br>
-                Shift ${esc(card.record.shift ?? '—')}
-                · PIC ${esc(card.record.pic ?? '—')}
-              </div>
-            `
-            : `
-              <div class="meta">Belum tersedia</div>
-            `
-        }
-      </article>
-    `;
-  }).join('');
+    createKpi(
+      'MMBTU GD 6/7',
+      gd67MMBTU?.value ?? null,
+      'MMBTU',
+      gd67MMBTU?.record
+    ),
+
+    createKpi(
+      'Pemakaian Gas GD 4',
+      gd4Usage?.[PRS.prs2.usage] ?? null,
+      'm³',
+      gd4Usage
+    ),
+
+    createKpi(
+      'Tekanan Gas GD 4',
+      gd4Pressure?.[PRS.prs2.pressure] ?? null,
+      'bar',
+      gd4Pressure
+    ),
+
+    createKpi(
+      'MMBTU GD 4',
+      gd4MMBTU?.value ?? null,
+      'MMBTU',
+      gd4MMBTU?.record
+    )
+  ].join('');
+}
+
+// =====================================================
+// DATASET GRAFIK
+// Semua kategori = 2 garis
+// PRS 1 / PRS 2 = 1 garis
+// =====================================================
+
+function getTrendDatasets() {
+  const selectedPRS = trendCategory === 'ALL'
+    ? ['prs1', 'prs2']
+    : [trendCategory];
+
+  return selectedPRS.map((prsKey, index) => {
+    const prs = PRS[prsKey];
+
+    const color = index === 0
+      ? '#2563eb'
+      : '#16a34a';
+
+    return {
+      label: `${prs.label} - ${prs.name}`,
+
+      data: rows.map(row => {
+        const value = getParameterValue(
+          row,
+          prsKey,
+          trendParameter
+        );
+
+        return value === null ? null : value;
+      }),
+
+      borderColor: color,
+      backgroundColor: color,
+      pointBackgroundColor: color,
+      pointRadius: 3,
+      borderWidth: 2,
+      tension: 0.25,
+      spanGaps: false
+    };
+  });
 }
 
 // =====================================================
 // PARAMETER TREND
-// Nilai pemakaian negatif tidak ditampilkan.
 // =====================================================
 
 function drawTrend() {
@@ -338,35 +498,44 @@ function drawTrend() {
     trendChart = null;
   }
 
-  const isConsumption =
-    CONSUMPTION_FIELDS.includes(trendField);
-
-  const list = rows
-    .filter(row => {
-      if (!validNumber(row[trendField])) {
-        return false;
-      }
-
-      if (
-        isConsumption &&
-        Number(row[trendField]) < 0
-      ) {
-        return false;
-      }
-
-      return true;
-    })
-    .slice()
-    .reverse();
-
   const empty = document.getElementById('umTrendEmpty');
 
-  if (!list.length || !window.Chart) {
+  if (!rows.length || !window.Chart) {
+    empty.style.display = 'grid';
+    return;
+  }
+
+  const chartRows = rows.slice().reverse();
+
+  const datasets = getTrendDatasets();
+
+  // Susun ulang data mengikuti urutan waktu grafik.
+  datasets.forEach(dataset => {
+    dataset.data = chartRows.map(row => {
+      const prsKey = dataset.label.startsWith('PRS 1')
+        ? 'prs1'
+        : 'prs2';
+
+      return getParameterValue(
+        row,
+        prsKey,
+        trendParameter
+      );
+    });
+  });
+
+  const hasData = datasets.some(dataset =>
+    dataset.data.some(value => value !== null)
+  );
+
+  if (!hasData) {
     empty.style.display = 'grid';
     return;
   }
 
   empty.style.display = 'none';
+
+  const parameter = PARAMETERS[trendParameter];
 
   trendChart = new Chart(
     document.getElementById('umTrend'),
@@ -374,37 +543,53 @@ function drawTrend() {
       type: 'line',
 
       data: {
-        labels: list.map(row =>
+        labels: chartRows.map(row =>
           `${row.tanggal || ''} ${String(row.jam || '').slice(0,5)}`
         ),
 
-        datasets: [{
-          label:
-            CFG.params.find(x => x[0] === trendField)?.[1] ||
-            trendField,
-
-          data: list.map(row => Number(row[trendField])),
-
-          borderColor: '#2563eb',
-          backgroundColor: 'rgba(37,99,235,.12)',
-          fill: true,
-          tension: 0.25
-        }]
+        datasets
       },
 
       options: {
         responsive: true,
         maintainAspectRatio: false,
 
+        interaction: {
+          mode: 'index',
+          intersect: false
+        },
+
         plugins: {
           legend: {
-            display: true
+            display: true,
+            position: 'bottom'
           },
 
           tooltip: {
             callbacks: {
-              label: context =>
-                `${context.dataset.label}: ${fmt(context.parsed.y, 4)}`
+              label: context => {
+                const value = context.parsed.y;
+
+                return `${context.dataset.label}: ${
+                  value === null ? '—' : fmt(value, 4)
+                } ${parameter.unit}`;
+              }
+            }
+          }
+        },
+
+        scales: {
+          y: {
+            title: {
+              display: true,
+              text: parameter.label + ' (' + parameter.unit + ')'
+            }
+          },
+
+          x: {
+            title: {
+              display: true,
+              text: 'Waktu'
             }
           }
         }
@@ -439,7 +624,6 @@ export async function refresh_gas(getPeriod) {
       gasQuery = gasQuery.lte('tanggal', period.to);
     }
 
-    // Ambil data gas dan seluruh riwayat faktor bulanan.
     const [gasResult, factorResult] = await Promise.all([
       gasQuery,
 
@@ -449,13 +633,8 @@ export async function refresh_gas(getPeriod) {
         .order('bulan', { ascending: false })
     ]);
 
-    if (gasResult.error) {
-      throw gasResult.error;
-    }
-
-    if (factorResult.error) {
-      throw factorResult.error;
-    }
+    if (gasResult.error) throw gasResult.error;
+    if (factorResult.error) throw factorResult.error;
 
     rows = gasResult.data || [];
     factors = factorResult.data || [];
