@@ -16,19 +16,22 @@ const METERS = [
     id: '147',
     title: 'Meter 147',
     wbp: 'pakai_147_wbp',
-    lwbp: 'pakai_147_lwbp'
+    lwbp: 'pakai_147_lwbp',
+    multiplier: 50
   },
   {
     id: '197',
     title: 'Meter 197',
     wbp: 'pakai_197_wbp',
-    lwbp: 'pakai_197_lwbp'
+    lwbp: 'pakai_197_lwbp',
+    multiplier: 60
   },
   {
     id: '555',
     title: 'Meter 555',
     wbp: 'pakai_555_wbp',
-    lwbp: 'pakai_555_lwbp'
+    lwbp: 'pakai_555_lwbp',
+    multiplier: 2000
   }
 ];
 
@@ -213,7 +216,7 @@ function statusText(s) {
 // PERHITUNGAN PEMAKAIAN KWH
 // ==============================
 
-// Total per record = WBP + LWBP.
+// WBP dan LWBP dikalikan sesuai multiplier meter.
 function getConsumption(record, meter, parameter) {
   const rawWBP = record[meter.wbp];
   const rawLWBP = record[meter.lwbp];
@@ -228,8 +231,15 @@ function getConsumption(record, meter, parameter) {
     rawLWBP !== undefined &&
     rawLWBP !== '';
 
-  const wbp = hasWBP ? Number(rawWBP) : null;
-  const lwbp = hasLWBP ? Number(rawLWBP) : null;
+  const multiplier = Number(meter.multiplier || 1);
+
+  const wbp = hasWBP
+    ? Number(rawWBP) * multiplier
+    : null;
+
+  const lwbp = hasLWBP
+    ? Number(rawLWBP) * multiplier
+    : null;
 
   if (parameter === 'wbp') {
     return wbp !== null && Number.isFinite(wbp)
@@ -700,18 +710,15 @@ function drawEnergyTrend() {
     energyChart = null;
   }
 
-  // Tentukan meter sesuai kategori.
   const selectedMeters = energyCategory === 'ALL'
     ? METERS
     : METERS.filter(meter => meter.id === energyCategory);
 
-  // Urutkan berdasarkan waktu.
   const sortedRows = rows
     .filter(record => dateOf(record))
     .slice()
     .sort((a, b) => dateOf(a) - dateOf(b));
 
-  // Dataset setiap meter.
   const datasets = selectedMeters.map((meter, index) => {
 
     const values = sortedRows.map(record =>
@@ -853,8 +860,6 @@ function drawPFTrend() {
     pfChart = null;
   }
 
-  // Semua = 3 garis.
-  // Pilihan 125, 150, 300 = 1 garis.
   const selectedMeters = pfCategory === 'ALL'
     ? PF_METERS
     : PF_METERS.filter(meter => meter.id === pfCategory);
@@ -1003,12 +1008,10 @@ export async function refresh_energy(getPeriod) {
       .order('waktu_submit', { ascending: false })
       .limit(5000);
 
-    // Filter tanggal awal.
     if (period.from) {
       q = q.gte('tanggal', period.from);
     }
 
-    // Filter tanggal akhir.
     if (period.to) {
       q = q.lte('tanggal', period.to);
     }
