@@ -187,11 +187,13 @@ function ensureLayout(root) {
         gap: 12px;
       }
 
-      .wo-progress-card {
+      .wo-progress-card,
+      .wo-distribution-card {
         background: #fff;
         border: 1px solid #e8ebf2;
         border-radius: 12px;
         padding: 16px;
+        min-width: 0;
       }
 
       .wo-progress-top {
@@ -220,27 +222,43 @@ function ensureLayout(root) {
         margin: 12px 0 7px;
       }
 
-      .wo-progress-fill {
+      .wo-progress-fill,
+      .wo-distribution-fill {
         height: 100%;
         border-radius: 20px;
         transition: width .25s;
       }
 
-      .wo-progress-fill.blue {
+      .wo-progress-fill.blue,
+      .wo-distribution-fill.blue {
         background: #3b82f6;
       }
 
-      .wo-progress-fill.green {
+      .wo-progress-fill.green,
+      .wo-distribution-fill.green {
         background: #10b981;
       }
 
-      .wo-progress-fill.orange {
+      .wo-progress-fill.orange,
+      .wo-distribution-fill.orange {
         background: #f59e0b;
       }
 
       .wo-progress-meta {
         font-size: 11px;
         color: #7b8798;
+      }
+
+      .wo-distribution-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .wo-distribution-count {
+        color: #7b8798;
+        font-size: 11px;
+        font-weight: 600;
       }
 
       .wo-toolbar {
@@ -409,14 +427,15 @@ function ensureLayout(root) {
 
       @media(max-width:1000px) {
         .wo-kpis {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(2, minmax(130px, 1fr));
         }
 
         .wo-groups {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        .wo-progress-grid {
+        .wo-progress-grid,
+        .wo-distribution-grid {
           grid-template-columns: 1fr;
         }
       }
@@ -508,6 +527,17 @@ function ensureLayout(root) {
       </section>
 
       <section class="wo-panel">
+        <h3 class="wo-section-title">WO Distribution by Group</h3>
+        <p class="wo-section-subtitle">
+          Persentase jumlah Work Order yang ditangani oleh masing-masing group.
+        </p>
+
+        <div class="wo-distribution-grid" id="woDistribution">
+          <div class="wo-muted">Memuat distribusi Work Order...</div>
+        </div>
+      </section>
+
+      <section class="wo-panel">
 
         <div class="wo-toolbar">
           <input
@@ -523,7 +553,6 @@ function ensureLayout(root) {
             `).join('')}
           </select>
 
-          <!-- FILTER PIC: DEFAULT ALL -->
           <select id="woGroupFilter">
             ${GROUPS.map(g => `
               <option
@@ -613,7 +642,6 @@ function ensureLayout(root) {
     const status = statusSelect.value;
     const notes = notesInput.value.trim();
 
-    // PIC WAJIB DIPILIH
     if (!assignedGroup) {
       showMessage(
         'Silakan pilih PIC Group terlebih dahulu sebelum menyimpan.',
@@ -753,6 +781,95 @@ function renderProgress() {
     .join('');
 }
 
+function renderDistribution() {
+  const el = document.getElementById('woDistribution');
+  if (!el) return;
+
+  const groups = GROUP_INFO.filter(g => g.name !== 'ALL');
+
+  const counts = groups.map(group => ({
+    ...group,
+    count: records.filter(r =>
+      r.assigned_group === group.name
+    ).length
+  }));
+
+  const total = counts.reduce(
+    (sum, group) => sum + group.count,
+    0
+  );
+
+  // Metode largest remainder agar total persentase tepat 100%.
+  const percentages = counts.map(group => {
+    const exact = total
+      ? (group.count / total) * 100
+      : 0;
+
+    return {
+      value: Math.floor(exact),
+      remainder: exact - Math.floor(exact)
+    };
+  });
+
+  if (total > 0) {
+    const remaining = 100 - percentages.reduce(
+      (sum, item) => sum + item.value,
+      0
+    );
+
+    const order = percentages
+      .map((item, index) => ({
+        index,
+        remainder: item.remainder
+      }))
+      .sort((a, b) => b.remainder - a.remainder);
+
+    for (let i = 0; i < remaining; i++) {
+      percentages[order[i].index].value += 1;
+    }
+  }
+
+  el.innerHTML = counts.map((group, index) => {
+    const percent = percentages[index].value;
+
+    const barPercent = total
+      ? (group.count / total) * 100
+      : 0;
+
+    return `
+      <article class="wo-distribution-card">
+
+        <div class="wo-progress-top">
+          <b>${esc(group.name)}</b>
+          <span class="wo-progress-pct">${percent}%</span>
+        </div>
+
+        <div class="wo-progress-track">
+          <div
+            class="wo-distribution-fill ${group.color}"
+            style="width:${barPercent}%"
+          ></div>
+        </div>
+
+        <div class="wo-progress-meta">
+          <span class="wo-distribution-count">
+            ${group.count} WO
+          </span>
+        </div>
+
+      </article>
+    `;
+  }).join('');
+
+  if (total === 0) {
+    el.insertAdjacentHTML('beforeend', `
+      <div class="wo-progress-meta" style="grid-column:1/-1">
+        Belum ada Work Order yang dialokasikan ke Group A, B, atau C.
+      </div>
+    `);
+  }
+}
+
 function renderRows() {
   const body = document.getElementById('woRows');
   if (!body) return;
@@ -764,7 +881,6 @@ function renderRows() {
   const statusFilter =
     document.getElementById('woFilter')?.value || '__ALL__';
 
-  // FILTER PIC DEFAULT ALL
   const groupFilter =
     document.getElementById('woGroupFilter')?.value || 'ALL';
 
@@ -774,8 +890,6 @@ function renderRows() {
       statusFilter === '__ALL__' ||
       r.status === statusFilter;
 
-    // ALL menampilkan semua pekerjaan,
-    // termasuk WO yang belum mempunyai PIC.
     const matchGroup =
       groupFilter === 'ALL' ||
       r.assigned_group === groupFilter;
@@ -846,7 +960,6 @@ function renderRows() {
         }
       </td>
 
-      <!-- PIC GROUP PER BARIS: DEFAULT PILIH PIC -->
       <td>
         <select
           class="wo-group-select"
@@ -955,12 +1068,14 @@ export async function refreshWorkOrder() {
       records.filter(r => r.status === 'OUT OF SCOPE').length;
 
     renderProgress();
+    renderDistribution();
     renderRows();
 
   } catch (error) {
     records = [];
 
     renderProgress();
+    renderDistribution();
     renderRows();
 
     showMessage(
