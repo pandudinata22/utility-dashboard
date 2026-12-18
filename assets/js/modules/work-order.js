@@ -266,6 +266,10 @@ function ensureLayout(root) {
         flex: 1;
       }
 
+      .wo-toolbar select {
+        min-width: 145px;
+      }
+
       .wo-table-wrap {
         overflow: auto;
       }
@@ -335,7 +339,6 @@ function ensureLayout(root) {
         font-weight: 700;
         min-width: 155px;
         cursor: pointer;
-        transition: background .15s, border-color .15s;
       }
 
       .wo-status-open {
@@ -520,13 +523,16 @@ function ensureLayout(root) {
             `).join('')}
           </select>
 
-          <!-- FILTER PIC GROUP: hanya untuk menyaring tabel -->
+          <!-- FILTER PIC: DEFAULT ALL -->
           <select id="woGroupFilter">
-            <option value="__ALL__">Semua PIC Group</option>
             ${GROUPS.map(g => `
-              <option value="${esc(g)}">${esc(g)}</option>
+              <option
+                value="${esc(g)}"
+                ${g === 'ALL' ? 'selected' : ''}
+              >
+                ${esc(g)}
+              </option>
             `).join('')}
-            <option value="__UNASSIGNED__">Belum Ada PIC</option>
           </select>
         </div>
 
@@ -607,7 +613,7 @@ function ensureLayout(root) {
     const status = statusSelect.value;
     const notes = notesInput.value.trim();
 
-    // PIC GROUP WAJIB DIPILIH
+    // PIC WAJIB DIPILIH
     if (!assignedGroup) {
       showMessage(
         'Silakan pilih PIC Group terlebih dahulu sebelum menyimpan.',
@@ -618,14 +624,12 @@ function ensureLayout(root) {
       return;
     }
 
-    // Validasi pilihan PIC
     if (!GROUPS.includes(assignedGroup)) {
       showMessage('Pilihan PIC Group tidak valid.', true);
       groupSelect.focus();
       return;
     }
 
-    // Validasi status
     if (!STATUS.includes(status)) {
       showMessage('Status Work Order tidak valid.', true);
       statusSelect.focus();
@@ -760,8 +764,9 @@ function renderRows() {
   const statusFilter =
     document.getElementById('woFilter')?.value || '__ALL__';
 
+  // FILTER PIC DEFAULT ALL
   const groupFilter =
-    document.getElementById('woGroupFilter')?.value || '__ALL__';
+    document.getElementById('woGroupFilter')?.value || 'ALL';
 
   const rows = records.filter(r => {
 
@@ -769,13 +774,11 @@ function renderRows() {
       statusFilter === '__ALL__' ||
       r.status === statusFilter;
 
+    // ALL menampilkan semua pekerjaan,
+    // termasuk WO yang belum mempunyai PIC.
     const matchGroup =
-      groupFilter === '__ALL__' ||
-      (
-        groupFilter === '__UNASSIGNED__'
-          ? !r.assigned_group
-          : r.assigned_group === groupFilter
-      );
+      groupFilter === 'ALL' ||
+      r.assigned_group === groupFilter;
 
     const matchSearch = [
       r.requester_wo_number,
@@ -843,7 +846,7 @@ function renderRows() {
         }
       </td>
 
-      <!-- PIC GROUP PER WO: DEFAULT PILIH PIC -->
+      <!-- PIC GROUP PER BARIS: DEFAULT PILIH PIC -->
       <td>
         <select
           class="wo-group-select"
