@@ -19,7 +19,7 @@ const GROUP_INFO = [
   {
     name: 'Group A',
     leader: 'Rifqi (TL)',
-    members: 'Akmal, Nico, Khalid, Fathan, Nico',
+    members: 'Akmal, Nico, Khalid, Fathan, Tito',
     color: 'blue'
   },
   {
