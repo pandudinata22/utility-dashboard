@@ -1,8 +1,19 @@
 
 import { getClient } from '../services/supabase-client.js';
 
-const STATUS = ['OPEN', 'CLOSED', 'WAITING MATERIAL', 'OUT OF SCOPE'];
-const GROUPS = ['Group A', 'Group B', 'Group C', 'ALL'];
+const STATUS = [
+  'OPEN',
+  'CLOSED',
+  'WAITING MATERIAL',
+  'OUT OF SCOPE'
+];
+
+const GROUPS = [
+  'Group A',
+  'Group B',
+  'Group C',
+  'ALL'
+];
 
 const GROUP_INFO = [
   {
@@ -14,7 +25,7 @@ const GROUP_INFO = [
   {
     name: 'Group B',
     leader: 'Heru (TL)',
-    members: 'Kalim, Ojan, Faqih, Kalim, Juan',
+    members: 'Kalim, Ojan, Faqih, Juan',
     color: 'green'
   },
   {
@@ -31,18 +42,20 @@ const GROUP_INFO = [
   }
 ];
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;'
-}[ch]));
+const esc = value =>
+  String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
 
 let records = [];
 
 function ensureLayout(root) {
   if (root.dataset.ready) return;
+
   root.dataset.ready = '1';
 
   root.innerHTML = `
@@ -260,7 +273,7 @@ function ensureLayout(root) {
       .wo-table {
         width: 100%;
         border-collapse: collapse;
-        min-width: 1050px;
+        min-width: 1100px;
       }
 
       .wo-table th,
@@ -309,6 +322,13 @@ function ensureLayout(root) {
       .wo-group-select {
         min-width: 125px;
         font-weight: 700;
+        cursor: pointer;
+      }
+
+      .wo-group-select:invalid {
+        color: #8993a3;
+        border-color: #f59e0b;
+        background: #fffbeb;
       }
 
       .wo-status-select {
@@ -353,6 +373,16 @@ function ensureLayout(root) {
         background: #fff1f0;
         color: #b42318;
         font-size: 12px;
+        margin-bottom: 10px;
+      }
+
+      .wo-success {
+        padding: 13px;
+        border-radius: 10px;
+        background: #ecfdf3;
+        color: #027a48;
+        font-size: 12px;
+        margin-bottom: 10px;
       }
 
       .wo-empty {
@@ -404,7 +434,7 @@ function ensureLayout(root) {
       <div class="wo-head">
         <div>
           <h2>Work Order Management</h2>
-          <p>Monitoring permintaan pekerjaan, PIC group, dan progres penanganan Utility Team.</p>
+          <p>Monitoring permintaan pekerjaan, PIC Group, dan progres penanganan Utility Team.</p>
         </div>
 
         <div class="wo-actions">
@@ -465,7 +495,7 @@ function ensureLayout(root) {
       <section class="wo-panel">
         <h3 class="wo-section-title">Group Work Progress</h3>
         <p class="wo-section-subtitle">
-          Persentase WO berstatus CLOSED dibanding total WO pada masing-masing group.
+          Persentase WO CLOSED dibanding total WO masing-masing group.
           OUT OF SCOPE dan ALL tidak dihitung.
         </p>
 
@@ -484,13 +514,19 @@ function ensureLayout(root) {
           >
 
           <select id="woFilter">
-            <option value="ALL">Semua Status</option>
-            ${STATUS.map(s => `<option value="${s}">${s}</option>`).join('')}
+            <option value="__ALL__">Semua Status</option>
+            ${STATUS.map(s => `
+              <option value="${esc(s)}">${esc(s)}</option>
+            `).join('')}
           </select>
 
+          <!-- FILTER PIC GROUP: hanya untuk menyaring tabel -->
           <select id="woGroupFilter">
-            <option value="ALL">Semua PIC Group</option>
-            ${GROUPS.map(g => `<option value="${g}">${g}</option>`).join('')}
+            <option value="__ALL__">Semua PIC Group</option>
+            ${GROUPS.map(g => `
+              <option value="${esc(g)}">${esc(g)}</option>
+            `).join('')}
+            <option value="__UNASSIGNED__">Belum Ada PIC</option>
           </select>
         </div>
 
@@ -530,10 +566,25 @@ function ensureLayout(root) {
     window.open('request-wo.html', '_blank', 'noopener');
   });
 
-  root.querySelector('#woRefresh').addEventListener('click', refreshWorkOrder);
-  root.querySelector('#woSearch').addEventListener('input', renderRows);
-  root.querySelector('#woFilter').addEventListener('change', renderRows);
-  root.querySelector('#woGroupFilter').addEventListener('change', renderRows);
+  root.querySelector('#woRefresh').addEventListener(
+    'click',
+    refreshWorkOrder
+  );
+
+  root.querySelector('#woSearch').addEventListener(
+    'input',
+    renderRows
+  );
+
+  root.querySelector('#woFilter').addEventListener(
+    'change',
+    renderRows
+  );
+
+  root.querySelector('#woGroupFilter').addEventListener(
+    'change',
+    renderRows
+  );
 
   root.addEventListener('change', event => {
     if (event.target.matches('[data-status]')) {
@@ -548,9 +599,38 @@ function ensureLayout(root) {
     const id = btn.dataset.saveWo;
     const tr = btn.closest('tr');
 
-    const status = tr.querySelector('[data-status]').value;
-    const assignedGroup = tr.querySelector('[data-group]').value;
-    const notes = tr.querySelector('[data-notes]').value.trim();
+    const groupSelect = tr.querySelector('[data-group]');
+    const statusSelect = tr.querySelector('[data-status]');
+    const notesInput = tr.querySelector('[data-notes]');
+
+    const assignedGroup = groupSelect.value;
+    const status = statusSelect.value;
+    const notes = notesInput.value.trim();
+
+    // PIC GROUP WAJIB DIPILIH
+    if (!assignedGroup) {
+      showMessage(
+        'Silakan pilih PIC Group terlebih dahulu sebelum menyimpan.',
+        true
+      );
+
+      groupSelect.focus();
+      return;
+    }
+
+    // Validasi pilihan PIC
+    if (!GROUPS.includes(assignedGroup)) {
+      showMessage('Pilihan PIC Group tidak valid.', true);
+      groupSelect.focus();
+      return;
+    }
+
+    // Validasi status
+    if (!STATUS.includes(status)) {
+      showMessage('Status Work Order tidak valid.', true);
+      statusSelect.focus();
+      return;
+    }
 
     btn.disabled = true;
     btn.textContent = 'Saving...';
@@ -559,8 +639,8 @@ function ensureLayout(root) {
       const { error } = await getClient()
         .from('work_orders')
         .update({
-          status,
           assigned_group: assignedGroup,
+          status: status,
           work_notes: notes
         })
         .eq('id', id);
@@ -568,10 +648,17 @@ function ensureLayout(root) {
       if (error) throw error;
 
       await refreshWorkOrder();
-      showMessage('Perubahan Work Order berhasil disimpan.');
+
+      showMessage(
+        'PIC Group, status, dan catatan berhasil disimpan.'
+      );
 
     } catch (err) {
-      showMessage(`Gagal menyimpan: ${err.message}`, true);
+      showMessage(
+        `Gagal menyimpan: ${err.message}`,
+        true
+      );
+
       btn.disabled = false;
       btn.textContent = 'Simpan';
     }
@@ -603,11 +690,15 @@ function applyStatusColor(select) {
 function showMessage(message, error = false) {
   const el = document.getElementById('woMessage');
 
-  if (el) {
-    el.innerHTML = message
-      ? `<div class="${error ? 'wo-error' : 'wo-muted'}">${esc(message)}</div>`
-      : '';
-  }
+  if (!el) return;
+
+  el.innerHTML = message
+    ? `
+      <div class="${error ? 'wo-error' : 'wo-success'}">
+        ${esc(message)}
+      </div>
+    `
+    : '';
 }
 
 function renderProgress() {
@@ -617,6 +708,7 @@ function renderProgress() {
   el.innerHTML = GROUP_INFO
     .filter(g => g.name !== 'ALL')
     .map(group => {
+
       const groupRows = records.filter(r =>
         r.assigned_group === group.name &&
         r.status !== 'OUT OF SCOPE'
@@ -665,19 +757,27 @@ function renderRows() {
     document.getElementById('woSearch')?.value || ''
   ).toLowerCase();
 
-  const filter =
-    document.getElementById('woFilter')?.value || 'ALL';
+  const statusFilter =
+    document.getElementById('woFilter')?.value || '__ALL__';
 
   const groupFilter =
-    document.getElementById('woGroupFilter')?.value || 'ALL';
+    document.getElementById('woGroupFilter')?.value || '__ALL__';
 
-  const rows = records.filter(r =>
-    (filter === 'ALL' || r.status === filter) &&
-    (
-      groupFilter === 'ALL' ||
-      (r.assigned_group || 'ALL') === groupFilter
-    ) &&
-    [
+  const rows = records.filter(r => {
+
+    const matchStatus =
+      statusFilter === '__ALL__' ||
+      r.status === statusFilter;
+
+    const matchGroup =
+      groupFilter === '__ALL__' ||
+      (
+        groupFilter === '__UNASSIGNED__'
+          ? !r.assigned_group
+          : r.assigned_group === groupFilter
+      );
+
+    const matchSearch = [
       r.requester_wo_number,
       r.requester_name,
       r.requester_department,
@@ -685,10 +785,12 @@ function renderRows() {
       r.issue_category,
       r.issue_detail,
       r.assigned_group
-    ].some(v =>
-      String(v || '').toLowerCase().includes(term)
-    )
-  );
+    ].some(value =>
+      String(value || '').toLowerCase().includes(term)
+    );
+
+    return matchStatus && matchGroup && matchSearch;
+  });
 
   if (!rows.length) {
     body.innerHTML = `
@@ -726,27 +828,42 @@ function renderRows() {
 
       <td class="wo-detail">
         ${esc(r.issue_detail)}
-        ${r.additional_notes
-          ? `<br><span class="wo-muted">${esc(r.additional_notes)}</span>`
-          : ''
+        ${
+          r.additional_notes
+            ? `<br><span class="wo-muted">${esc(r.additional_notes)}</span>`
+            : ''
         }
       </td>
 
       <td>
-        ${r.created_at
-          ? new Date(r.created_at).toLocaleDateString('id-ID')
-          : '—'
+        ${
+          r.created_at
+            ? new Date(r.created_at).toLocaleDateString('id-ID')
+            : '—'
         }
       </td>
 
+      <!-- PIC GROUP PER WO: DEFAULT PILIH PIC -->
       <td>
-        <select class="wo-group-select" data-group>
+        <select
+          class="wo-group-select"
+          data-group
+          required
+        >
+          <option
+            value=""
+            ${!r.assigned_group ? 'selected' : ''}
+            disabled
+          >
+            Pilih PIC
+          </option>
+
           ${GROUPS.map(g => `
             <option
-              value="${g}"
-              ${(r.assigned_group || 'ALL') === g ? 'selected' : ''}
+              value="${esc(g)}"
+              ${r.assigned_group === g ? 'selected' : ''}
             >
-              ${g}
+              ${esc(g)}
             </option>
           `).join('')}
         </select>
@@ -756,10 +873,10 @@ function renderRows() {
         <select class="wo-status-select" data-status>
           ${STATUS.map(s => `
             <option
-              value="${s}"
+              value="${esc(s)}"
               ${r.status === s ? 'selected' : ''}
             >
-              ${s}
+              ${esc(s)}
             </option>
           `).join('')}
         </select>
@@ -785,7 +902,9 @@ function renderRows() {
     </tr>
   `).join('');
 
-  body.querySelectorAll('[data-status]').forEach(applyStatusColor);
+  body.querySelectorAll('[data-status]').forEach(
+    applyStatusColor
+  );
 }
 
 export async function refreshWorkOrder() {
@@ -842,7 +961,7 @@ export async function refreshWorkOrder() {
     renderRows();
 
     showMessage(
-      `Tidak dapat memuat Work Order: ${error.message}. Pastikan kolom assigned_group dan policy Supabase sudah tersedia.`,
+      `Tidak dapat memuat Work Order: ${error.message}. Periksa koneksi Supabase, kolom database, dan RLS.`,
       true
     );
   }
