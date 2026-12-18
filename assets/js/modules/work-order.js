@@ -2,15 +2,44 @@
 import { getClient } from '../services/supabase-client.js';
 
 const STATUS = ['OPEN', 'CLOSED', 'WAITING MATERIAL', 'OUT OF SCOPE'];
+const GROUPS = ['Group A', 'Group B', 'Group C', 'ALL'];
 
-const esc = value =>
-  String(value ?? '').replace(/[&<>"']/g, ch => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[ch]));
+const GROUP_INFO = [
+  {
+    name: 'Group A',
+    leader: 'Rifqi (TL)',
+    members: 'Akmal, Nico, Khalid, Fathan, Nico',
+    color: 'blue'
+  },
+  {
+    name: 'Group B',
+    leader: 'Heru (TL)',
+    members: 'Kalim, Ojan, Faqih, Kalim, Juan',
+    color: 'green'
+  },
+  {
+    name: 'Group C',
+    leader: 'Maul (TL)',
+    members: 'Hasabi, Revan, Fachrul, Anggra, Taufiq',
+    color: 'orange'
+  },
+  {
+    name: 'ALL',
+    leader: 'Kerja sama antar-shift',
+    members: 'Pekerjaan yang membutuhkan kolaborasi lintas shift',
+    color: 'purple'
+  }
+];
+
+const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+}[ch]));
+
+let records = [];
 
 function ensureLayout(root) {
   if (root.dataset.ready) return;
@@ -97,6 +126,110 @@ function ensureLayout(root) {
         color: #172033;
       }
 
+      .wo-groups {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .wo-group-info {
+        border: 1px solid #e8ebf2;
+        border-radius: 12px;
+        padding: 14px;
+        background: #fff;
+        min-width: 0;
+      }
+
+      .wo-group-info h4 {
+        margin: 0 0 5px;
+        font-size: 14px;
+      }
+
+      .wo-group-info p {
+        margin: 3px 0;
+        color: #667085;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .wo-group-info.blue {
+        border-top: 4px solid #3b82f6;
+      }
+
+      .wo-group-info.green {
+        border-top: 4px solid #10b981;
+      }
+
+      .wo-group-info.orange {
+        border-top: 4px solid #f59e0b;
+      }
+
+      .wo-group-info.purple {
+        border-top: 4px solid #8b5cf6;
+      }
+
+      .wo-progress-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .wo-progress-card {
+        background: #fff;
+        border: 1px solid #e8ebf2;
+        border-radius: 12px;
+        padding: 16px;
+      }
+
+      .wo-progress-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .wo-progress-top b {
+        font-size: 13px;
+        color: #344054;
+      }
+
+      .wo-progress-pct {
+        font-size: 23px;
+        font-weight: 800;
+        color: #172033;
+      }
+
+      .wo-progress-track {
+        height: 10px;
+        background: #edf0f5;
+        border-radius: 20px;
+        overflow: hidden;
+        margin: 12px 0 7px;
+      }
+
+      .wo-progress-fill {
+        height: 100%;
+        border-radius: 20px;
+        transition: width .25s;
+      }
+
+      .wo-progress-fill.blue {
+        background: #3b82f6;
+      }
+
+      .wo-progress-fill.green {
+        background: #10b981;
+      }
+
+      .wo-progress-fill.orange {
+        background: #f59e0b;
+      }
+
+      .wo-progress-meta {
+        font-size: 11px;
+        color: #7b8798;
+      }
+
       .wo-toolbar {
         display: flex;
         gap: 10px;
@@ -120,44 +253,6 @@ function ensureLayout(root) {
         flex: 1;
       }
 
-      /* STATUS DROPDOWN */
-
-      .wo-status-select {
-        font-weight: 700;
-        min-width: 155px;
-        cursor: pointer;
-        transition: background .15s, border-color .15s;
-      }
-
-      .wo-status-open {
-        background: #DCFCE7 !important;
-        border-color: #86EFAC !important;
-        color: #166534 !important;
-      }
-
-      .wo-status-closed {
-        background: #DBEAFE !important;
-        border-color: #93C5FD !important;
-        color: #1D4ED8 !important;
-      }
-
-      .wo-status-waiting {
-        background: #FFEDD5 !important;
-        border-color: #FDBA74 !important;
-        color: #9A3412 !important;
-      }
-
-      .wo-status-oos {
-        background: #FEE2E2 !important;
-        border-color: #FCA5A5 !important;
-        color: #B91C1C !important;
-      }
-
-      .wo-status-select option {
-        background: #fff;
-        color: #344054;
-      }
-
       .wo-table-wrap {
         overflow: auto;
       }
@@ -165,7 +260,7 @@ function ensureLayout(root) {
       .wo-table {
         width: 100%;
         border-collapse: collapse;
-        min-width: 850px;
+        min-width: 1050px;
       }
 
       .wo-table th,
@@ -204,11 +299,52 @@ function ensureLayout(root) {
       }
 
       .wo-notes {
-        width: 190px;
+        width: 180px;
         min-height: 56px;
         resize: vertical;
         font: inherit;
         font-size: 11px;
+      }
+
+      .wo-group-select {
+        min-width: 125px;
+        font-weight: 700;
+      }
+
+      .wo-status-select {
+        font-weight: 700;
+        min-width: 155px;
+        cursor: pointer;
+        transition: background .15s, border-color .15s;
+      }
+
+      .wo-status-open {
+        background: #DCFCE7 !important;
+        border-color: #86EFAC !important;
+        color: #166534 !important;
+      }
+
+      .wo-status-closed {
+        background: #DBEAFE !important;
+        border-color: #93C5FD !important;
+        color: #1D4ED8 !important;
+      }
+
+      .wo-status-waiting {
+        background: #FFEDD5 !important;
+        border-color: #FDBA74 !important;
+        color: #9A3412 !important;
+      }
+
+      .wo-status-oos {
+        background: #FEE2E2 !important;
+        border-color: #FCA5A5 !important;
+        color: #B91C1C !important;
+      }
+
+      .wo-status-select option {
+        background: #fff;
+        color: #344054;
       }
 
       .wo-error {
@@ -226,7 +362,37 @@ function ensureLayout(root) {
         font-size: 12px;
       }
 
-      @media(max-width: 900px) {
+      .wo-section-title {
+        margin: 0 0 12px;
+        font-size: 15px;
+        color: #253047;
+      }
+
+      .wo-section-subtitle {
+        margin: -6px 0 14px;
+        color: #8993a3;
+        font-size: 11px;
+      }
+
+      @media(max-width:1000px) {
+        .wo-kpis {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .wo-groups {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .wo-progress-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media(max-width:560px) {
+        .wo-groups {
+          grid-template-columns: 1fr;
+        }
+
         .wo-kpis {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
@@ -238,7 +404,7 @@ function ensureLayout(root) {
       <div class="wo-head">
         <div>
           <h2>Work Order Management</h2>
-          <p>Monitoring permintaan pekerjaan dan progres penanganan Utility Team.</p>
+          <p>Monitoring permintaan pekerjaan, PIC group, dan progres penanganan Utility Team.</p>
         </div>
 
         <div class="wo-actions">
@@ -280,6 +446,35 @@ function ensureLayout(root) {
       </section>
 
       <section class="wo-panel">
+        <h3 class="wo-section-title">PIC / Work Group</h3>
+        <p class="wo-section-subtitle">
+          Pembagian tanggung jawab pengerjaan Work Order.
+        </p>
+
+        <div class="wo-groups">
+          ${GROUP_INFO.map(g => `
+            <article class="wo-group-info ${g.color}">
+              <h4>${esc(g.name)}</h4>
+              <p><b>${esc(g.leader)}</b></p>
+              <p>${esc(g.members)}</p>
+            </article>
+          `).join('')}
+        </div>
+      </section>
+
+      <section class="wo-panel">
+        <h3 class="wo-section-title">Group Work Progress</h3>
+        <p class="wo-section-subtitle">
+          Persentase WO berstatus CLOSED dibanding total WO pada masing-masing group.
+          OUT OF SCOPE dan ALL tidak dihitung.
+        </p>
+
+        <div class="wo-progress-grid" id="woProgress">
+          <div class="wo-muted">Memuat progres group...</div>
+        </div>
+      </section>
+
+      <section class="wo-panel">
 
         <div class="wo-toolbar">
           <input
@@ -291,6 +486,11 @@ function ensureLayout(root) {
           <select id="woFilter">
             <option value="ALL">Semua Status</option>
             ${STATUS.map(s => `<option value="${s}">${s}</option>`).join('')}
+          </select>
+
+          <select id="woGroupFilter">
+            <option value="ALL">Semua PIC Group</option>
+            ${GROUPS.map(g => `<option value="${g}">${g}</option>`).join('')}
           </select>
         </div>
 
@@ -305,6 +505,7 @@ function ensureLayout(root) {
                 <th>LOCATION / CATEGORY</th>
                 <th>DESCRIPTION</th>
                 <th>CREATED</th>
+                <th>PIC GROUP</th>
                 <th>STATUS</th>
                 <th>WORK NOTES</th>
                 <th>ACTION</th>
@@ -313,7 +514,7 @@ function ensureLayout(root) {
 
             <tbody id="woRows">
               <tr>
-                <td colspan="8" class="wo-empty">
+                <td colspan="9" class="wo-empty">
                   Memuat data Work Order...
                 </td>
               </tr>
@@ -329,12 +530,10 @@ function ensureLayout(root) {
     window.open('request-wo.html', '_blank', 'noopener');
   });
 
-  root.querySelector('#woRefresh').addEventListener('click', () => {
-    refreshWorkOrder();
-  });
-
+  root.querySelector('#woRefresh').addEventListener('click', refreshWorkOrder);
   root.querySelector('#woSearch').addEventListener('input', renderRows);
   root.querySelector('#woFilter').addEventListener('change', renderRows);
+  root.querySelector('#woGroupFilter').addEventListener('change', renderRows);
 
   root.addEventListener('change', event => {
     if (event.target.matches('[data-status]')) {
@@ -347,11 +546,10 @@ function ensureLayout(root) {
     if (!btn) return;
 
     const id = btn.dataset.saveWo;
-    const row = records.find(x => x.id === id);
-    if (!row) return;
-
     const tr = btn.closest('tr');
+
     const status = tr.querySelector('[data-status]').value;
+    const assignedGroup = tr.querySelector('[data-group]').value;
     const notes = tr.querySelector('[data-notes]').value.trim();
 
     btn.disabled = true;
@@ -362,6 +560,7 @@ function ensureLayout(root) {
         .from('work_orders')
         .update({
           status,
+          assigned_group: assignedGroup,
           work_notes: notes
         })
         .eq('id', id);
@@ -369,6 +568,7 @@ function ensureLayout(root) {
       if (error) throw error;
 
       await refreshWorkOrder();
+      showMessage('Perubahan Work Order berhasil disimpan.');
 
     } catch (err) {
       showMessage(`Gagal menyimpan: ${err.message}`, true);
@@ -377,8 +577,6 @@ function ensureLayout(root) {
     }
   });
 }
-
-let records = [];
 
 function applyStatusColor(select) {
   if (!select) return;
@@ -412,6 +610,53 @@ function showMessage(message, error = false) {
   }
 }
 
+function renderProgress() {
+  const el = document.getElementById('woProgress');
+  if (!el) return;
+
+  el.innerHTML = GROUP_INFO
+    .filter(g => g.name !== 'ALL')
+    .map(group => {
+      const groupRows = records.filter(r =>
+        r.assigned_group === group.name &&
+        r.status !== 'OUT OF SCOPE'
+      );
+
+      const total = groupRows.length;
+
+      const closed = groupRows.filter(r =>
+        r.status === 'CLOSED'
+      ).length;
+
+      const percent = total
+        ? Math.round((closed / total) * 100)
+        : 0;
+
+      return `
+        <article class="wo-progress-card">
+
+          <div class="wo-progress-top">
+            <b>${esc(group.name)}</b>
+            <span class="wo-progress-pct">${percent}%</span>
+          </div>
+
+          <div class="wo-progress-track">
+            <div
+              class="wo-progress-fill ${group.color}"
+              style="width:${percent}%"
+            ></div>
+          </div>
+
+          <div class="wo-progress-meta">
+            ${closed} dari ${total} pekerjaan selesai
+          </div>
+
+        </article>
+      `;
+    })
+    .join('');
+}
+
 function renderRows() {
   const body = document.getElementById('woRows');
   if (!body) return;
@@ -420,24 +665,35 @@ function renderRows() {
     document.getElementById('woSearch')?.value || ''
   ).toLowerCase();
 
-  const filter = document.getElementById('woFilter')?.value || 'ALL';
+  const filter =
+    document.getElementById('woFilter')?.value || 'ALL';
+
+  const groupFilter =
+    document.getElementById('woGroupFilter')?.value || 'ALL';
 
   const rows = records.filter(r =>
     (filter === 'ALL' || r.status === filter) &&
+    (
+      groupFilter === 'ALL' ||
+      (r.assigned_group || 'ALL') === groupFilter
+    ) &&
     [
       r.requester_wo_number,
       r.requester_name,
       r.requester_department,
       r.location,
       r.issue_category,
-      r.issue_detail
-    ].some(v => String(v || '').toLowerCase().includes(term))
+      r.issue_detail,
+      r.assigned_group
+    ].some(v =>
+      String(v || '').toLowerCase().includes(term)
+    )
   );
 
   if (!rows.length) {
     body.innerHTML = `
       <tr>
-        <td colspan="8" class="wo-empty">
+        <td colspan="9" class="wo-empty">
           Tidak ada Work Order yang sesuai.
         </td>
       </tr>
@@ -447,6 +703,7 @@ function renderRows() {
 
   body.innerHTML = rows.map(r => `
     <tr>
+
       <td>
         <b>${esc(r.requester_wo_number)}</b>
       </td>
@@ -483,9 +740,25 @@ function renderRows() {
       </td>
 
       <td>
+        <select class="wo-group-select" data-group>
+          ${GROUPS.map(g => `
+            <option
+              value="${g}"
+              ${(r.assigned_group || 'ALL') === g ? 'selected' : ''}
+            >
+              ${g}
+            </option>
+          `).join('')}
+        </select>
+      </td>
+
+      <td>
         <select class="wo-status-select" data-status>
           ${STATUS.map(s => `
-            <option value="${s}" ${r.status === s ? 'selected' : ''}>
+            <option
+              value="${s}"
+              ${r.status === s ? 'selected' : ''}
+            >
               ${s}
             </option>
           `).join('')}
@@ -501,17 +774,18 @@ function renderRows() {
       </td>
 
       <td>
-        <button class="wo-btn" data-save-wo="${esc(r.id)}">
+        <button
+          class="wo-btn"
+          data-save-wo="${esc(r.id)}"
+        >
           Simpan
         </button>
       </td>
+
     </tr>
   `).join('');
 
-  // Terapkan warna langsung saat tabel selesai dirender
-  body.querySelectorAll('[data-status]').forEach(select => {
-    applyStatusColor(select);
-  });
+  body.querySelectorAll('[data-status]').forEach(applyStatusColor);
 }
 
 export async function refreshWorkOrder() {
@@ -526,7 +800,7 @@ export async function refreshWorkOrder() {
   if (body) {
     body.innerHTML = `
       <tr>
-        <td colspan="8" class="wo-empty">
+        <td colspan="9" class="wo-empty">
           Memuat data...
         </td>
       </tr>
@@ -543,7 +817,8 @@ export async function refreshWorkOrder() {
 
     records = data || [];
 
-    document.getElementById('woTotal').textContent = records.length;
+    document.getElementById('woTotal').textContent =
+      records.length;
 
     document.getElementById('woOpen').textContent =
       records.filter(r => r.status === 'OPEN').length;
@@ -557,14 +832,17 @@ export async function refreshWorkOrder() {
     document.getElementById('woOut').textContent =
       records.filter(r => r.status === 'OUT OF SCOPE').length;
 
+    renderProgress();
     renderRows();
 
   } catch (error) {
     records = [];
+
+    renderProgress();
     renderRows();
 
     showMessage(
-      `Tidak dapat memuat Work Order: ${error.message}. Pastikan tabel public.work_orders tersedia dan policy Supabase mengizinkan akses.`,
+      `Tidak dapat memuat Work Order: ${error.message}. Pastikan kolom assigned_group dan policy Supabase sudah tersedia.`,
       true
     );
   }
