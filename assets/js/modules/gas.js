@@ -201,11 +201,16 @@ function render() {
 
   pv.innerHTML = `
     <style>
+
+      /* =========================================
+         KPI GRID - FORMASI 3 : 3 : 2
+      ========================================= */
+
       .um-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
-        gap: 12px;
-        margin: 14px 0;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin: 16px 0;
       }
 
       .um-kpi,
@@ -213,31 +218,46 @@ function render() {
         background: var(--card,#fff);
         border: 1px solid var(--border,#e2e8f0);
         border-radius: 13px;
-        padding: 16px;
+        padding: 18px;
+        min-width: 0;
+      }
+
+      .um-kpi {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
       }
 
       .um-kpi small {
         display: block;
         color: var(--muted,#64748b);
-        margin-bottom: 8px;
+        margin-bottom: 10px;
+        font-size: 13px;
       }
 
       .um-kpi strong {
-        font-size: 24px;
+        font-size: 25px;
         font-weight: 700;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
       }
 
       .um-kpi .unit {
         font-size: 12px;
         font-weight: 400;
+        white-space: nowrap;
       }
 
       .um-kpi .meta {
-        font-size: 10px;
+        font-size: 11px;
         color: var(--muted,#64748b);
-        margin-top: 8px;
-        line-height: 1.5;
+        margin-top: 10px;
+        line-height: 1.6;
       }
+
+      /* =========================================
+         FILTER TOOLBAR
+      ========================================= */
 
       .um-toolbar {
         display: flex;
@@ -262,6 +282,10 @@ function render() {
         color: inherit;
       }
 
+      /* =========================================
+         CHART
+      ========================================= */
+
       .um-chart {
         height: 340px;
         position: relative;
@@ -272,23 +296,52 @@ function render() {
         height: 100% !important;
       }
 
-      @media(max-width:640px) {
+      /* =========================================
+         RESPONSIVE TABLET
+      ========================================= */
+
+      @media(max-width: 900px) {
         .um-grid {
-          grid-template-columns: repeat(2,minmax(0,1fr));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
         }
 
         .um-kpi {
-          padding: 12px;
+          padding: 15px;
         }
 
         .um-kpi strong {
-          font-size: 19px;
+          font-size: 22px;
+        }
+      }
+
+      /* =========================================
+         RESPONSIVE MOBILE
+      ========================================= */
+
+      @media(max-width: 480px) {
+        .um-grid {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+
+        .um-kpi {
+          padding: 14px;
+        }
+
+        .um-kpi strong {
+          font-size: 21px;
         }
 
         .um-chart {
           height: 270px;
         }
+
+        .um-toolbar label {
+          width: 100%;
+        }
       }
+
     </style>
 
     <div class="section-head">
@@ -299,8 +352,10 @@ function render() {
       <span class="tag">LIVE MONITORING</span>
     </div>
 
+    <!-- KPI CARDS -->
     <section class="um-grid" id="umKpis"></section>
 
+    <!-- PARAMETER TREND -->
     <section class="um-panel">
       <h3>Parameter Trend</h3>
 
@@ -368,6 +423,7 @@ function createKpi(title, value, unit, record, metaText = null) {
 
   return `
     <article class="um-kpi">
+
       <small>${esc(title)}</small>
 
       <strong>
@@ -392,32 +448,47 @@ function createKpi(title, value, unit, record, metaText = null) {
               <div class="meta">Belum tersedia</div>
             `
       }
+
     </article>
   `;
 }
 
+// =====================================================
+// DRAW KPI
+// URUTAN 3 : 3 : 2
+// =====================================================
+
 function drawKpis() {
   const el = document.getElementById('umKpis');
 
+  // -----------------------------------------
   // PEMAKAIAN GAS
-  const gd67Usage = sumConsumption(PRS.prs1.usage);
-  const gd4Usage = sumConsumption(PRS.prs2.usage);
+  // -----------------------------------------
+
+  const gd67UsageTotal = sumConsumption(PRS.prs1.usage);
+  const gd4UsageTotal = sumConsumption(PRS.prs2.usage);
 
   const totalUsage =
-    gd67Usage === null && gd4Usage === null
+    gd67UsageTotal === null && gd4UsageTotal === null
       ? null
-      : (gd67Usage || 0) + (gd4Usage || 0);
+      : (gd67UsageTotal || 0) + (gd4UsageTotal || 0);
 
-  // ENERGI GAS
-  const gd67MMBTU = sumMMBTU('prs1');
-  const gd4MMBTU = sumMMBTU('prs2');
+  // -----------------------------------------
+  // ENERGI GAS MMBTU
+  // -----------------------------------------
+
+  const gd67MMBTUTotal = sumMMBTU('prs1');
+  const gd4MMBTUTotal = sumMMBTU('prs2');
 
   const totalMMBTU =
-    gd67MMBTU === null && gd4MMBTU === null
+    gd67MMBTUTotal === null && gd4MMBTUTotal === null
       ? null
-      : (gd67MMBTU || 0) + (gd4MMBTU || 0);
+      : (gd67MMBTUTotal || 0) + (gd4MMBTUTotal || 0);
 
-  // TEKANAN GAS: NILAI TERAKHIR
+  // -----------------------------------------
+  // TEKANAN GAS
+  // -----------------------------------------
+
   const gd67Pressure = getLatestRecord(PRS.prs1.pressure);
   const gd4Pressure = getLatestRecord(PRS.prs2.pressure);
 
@@ -426,7 +497,9 @@ function drawKpis() {
 
   el.innerHTML = [
 
-    // KELOMPOK 1: PEMAKAIAN GAS
+    // =========================================
+    // BARIS 1 - PEMAKAIAN GAS (3 KARTU)
+    // =========================================
 
     createKpi(
       'Total Pemakaian Gas',
@@ -438,7 +511,7 @@ function drawKpis() {
 
     createKpi(
       'Pemakaian Gas GD 6/7',
-      gd67Usage,
+      gd67UsageTotal,
       'm³',
       null,
       periodMeta
@@ -446,13 +519,15 @@ function drawKpis() {
 
     createKpi(
       'Pemakaian Gas GD 4',
-      gd4Usage,
+      gd4UsageTotal,
       'm³',
       null,
       periodMeta
     ),
 
-    // KELOMPOK 2: MMBTU
+    // =========================================
+    // BARIS 2 - MMBTU (3 KARTU)
+    // =========================================
 
     createKpi(
       'Total MMBTU',
@@ -464,7 +539,7 @@ function drawKpis() {
 
     createKpi(
       'MMBTU GD 6/7',
-      gd67MMBTU,
+      gd67MMBTUTotal,
       'MMBTU',
       null,
       'Akumulasi periode terpilih'
@@ -472,13 +547,15 @@ function drawKpis() {
 
     createKpi(
       'MMBTU GD 4',
-      gd4MMBTU,
+      gd4MMBTUTotal,
       'MMBTU',
       null,
       'Akumulasi periode terpilih'
     ),
 
-    // KELOMPOK 3: TEKANAN GAS
+    // =========================================
+    // BARIS 3 - TEKANAN GAS (2 KARTU)
+    // =========================================
 
     createKpi(
       'Tekanan Gas GD 6/7',
@@ -499,6 +576,8 @@ function drawKpis() {
 
 // =====================================================
 // DATASET GRAFIK
+// SEMUA KATEGORI = 2 GARIS
+// PRS 1 / PRS 2 = 1 GARIS
 // =====================================================
 
 function getTrendDatasets() {
@@ -558,18 +637,19 @@ function drawTrend() {
 
   const datasets = getTrendDatasets();
 
+  // Susun data mengikuti urutan waktu grafik.
   datasets.forEach(dataset => {
-    const prsKey = dataset.label.startsWith('PRS 1')
-      ? 'prs1'
-      : 'prs2';
+    dataset.data = chartRows.map(row => {
+      const prsKey = dataset.label.startsWith('PRS 1')
+        ? 'prs1'
+        : 'prs2';
 
-    dataset.data = chartRows.map(row =>
-      getParameterValue(
+      return getParameterValue(
         row,
         prsKey,
         trendParameter
-      )
-    );
+      );
+    });
   });
 
   const hasData = datasets.some(dataset =>
