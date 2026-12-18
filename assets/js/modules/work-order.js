@@ -927,13 +927,26 @@ function renderRows() {
         <b>${esc(r.requester_wo_number)}</b>
       </td>
 
-      <td>
-        ${esc(r.requester_name)}
-        <br>
-        <span class="wo-muted">
-          ${esc(r.requester_department)}
-        </span>
-      </td>
+<td>
+  ${esc(r.requester_name)}
+  <br>
+  <span class="wo-muted">
+    ${esc(r.requester_department)}
+  </span>
+  <br>
+  <span style="font-size:11px; display:inline-block; margin-top:5px;">
+    ☎ ${
+      r.requester_phone
+        ? `<a href="https://wa.me/${esc(r.requester_phone.replace(/\D/g, '').replace(/^0/, '62'))}"
+             target="_blank"
+             rel="noopener"
+             style="color:#16a34a; text-decoration:none; font-weight:600;">
+             ${esc(r.requester_phone)}
+           </a>`
+        : '<span class="wo-muted">Nomor tidak tersedia</span>'
+    }
+  </span>
+</td>
 
       <td>
         ${esc(r.location)}
