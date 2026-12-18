@@ -11,7 +11,8 @@ const pageMeta = {
   kebersihan:["Area Cleanliness","Monitoring checklist kebersihan lokasi dan dokumentasi."],
   input:["Form Input","Pusat input data monitoring utility."], explorer:["Data Explorer","Pencarian dan pemeriksaan data monitoring."],
   import:["Import Data","Import data historis menggunakan template yang tervalidasi."], history:["Import History","Riwayat proses import data."],
-  master_pic:["Master PIC","Referensi person in charge."], master_unit:["Master Unit","Referensi unit/lokasi monitoring."], master_batas:["Batas Parameter","Rentang validasi, warning, dan critical."], master_meter:["Master Meter","Konfigurasi pembacaan dan perhitungan meter."], utility_maps:["Utility Maps","Peta interaktif distribusi utilitas khusus Gedung 6."]
+  master_pic:["Master PIC","Referensi person in charge."], master_unit:["Master Unit","Referensi unit/lokasi monitoring."], master_batas:["Batas Parameter","Rentang validasi, warning, dan critical."], master_meter:["Master Meter","Konfigurasi pembacaan dan perhitungan meter."], utility_maps:["Utility Maps","Peta interaktif distribusi utilitas khusus Gedung 6."],
+  'work-order':["Work Order","Monitoring permintaan pekerjaan dan update pengerjaan oleh Team Utility."]
 };
 export function initNavigation({onNavigate}){
  const sidebar=document.getElementById('sidebar'), backdrop=document.getElementById('sidebarBackdrop'), menu=document.getElementById('menuToggle');
