@@ -15,6 +15,7 @@ import { refreshDataExplorer } from './modules/data-explorer.js';
 import { refreshMasterBatas } from './modules/master-batas.js';
 import { refreshUtilityMaps } from './modules/utility-maps.js';
 import { refreshChemicalStock } from './modules/chemical-stock.js';
+import { refreshWorkOrders } from './modules/work-order.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -35,7 +36,8 @@ const refreshers = {
   explorer: refreshDataExplorer,
   master_batas: refreshMasterBatas,
   utility_maps: refreshUtilityMaps,
-  'chemical-stock': refreshChemicalStock
+  'chemical-stock': refreshChemicalStock,
+  'work-order': refreshWorkOrders
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -64,7 +66,7 @@ function navigate(key) {
   // Filter periode hanya digunakan pada halaman monitoring dan overview.
   const periodFilter = document.querySelector('.filter-bar');
   if (periodFilter) {
-    const hidePeriod = ['master_batas', 'utility_maps'].includes(key);
+    const hidePeriod = ['master_batas', 'utility_maps', 'work-order'].includes(key);
     periodFilter.style.display = hidePeriod ? 'none' : '';
     periodFilter.hidden = hidePeriod;
   }
