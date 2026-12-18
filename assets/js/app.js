@@ -15,10 +15,11 @@ import { refreshDataExplorer } from './modules/data-explorer.js';
 import { refreshMasterBatas } from './modules/master-batas.js';
 import { refreshUtilityMaps } from './modules/utility-maps.js';
 import { refreshChemicalStock } from './modules/chemical-stock.js';
-import { refreshWorkOrders } from './modules/work-order.js';
+import { refreshWorkOrder } from './modules/work-order.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
+const workOrderMount = document.getElementById('workOrderMount');
 let getPeriod;
 let currentPage = 'overview';
 const refreshers = {
@@ -37,7 +38,7 @@ const refreshers = {
   master_batas: refreshMasterBatas,
   utility_maps: refreshUtilityMaps,
   'chemical-stock': refreshChemicalStock,
-  'work-order': refreshWorkOrders
+  'work-order': refreshWorkOrder
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -62,6 +63,11 @@ function refreshCurrentPage() {
 function navigate(key) {
   currentPage = key;
   if (key === 'overview') pageView.innerHTML = overviewHTML;
+
+  const isWorkOrder = key === 'work-order';
+  pageView.hidden = isWorkOrder;
+  workOrderMount.hidden = !isWorkOrder;
+  document.querySelector('.page-heading').hidden = isWorkOrder;
 
   // Filter periode hanya digunakan pada halaman monitoring dan overview.
   const periodFilter = document.querySelector('.filter-bar');
