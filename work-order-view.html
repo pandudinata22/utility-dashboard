@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Work Order Viewer - PT Kobe Boga Utama">
+  <title>View Work Order | Utility</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{font-family:Inter,Arial,sans-serif;color:#172033;background:#f3f6fb;font-synthesis:none}*{box-sizing:border-box}body{margin:0;background:#f3f6fb;min-height:100vh}.top{background:#102b46;color:#fff;padding:17px max(22px,calc((100% - 1500px)/2));display:flex;align-items:center;justify-content:space-between;gap:15px}.brand strong{display:block;font-size:14px;letter-spacing:.04em}.brand small{display:block;color:#c1d1e1;font-size:11px;margin-top:4px}.top a{color:#fff;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #ffffff55;border-radius:9px;padding:9px 12px}main{max-width:1540px;margin:30px auto;padding:0 18px 45px}.heading{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin-bottom:20px;flex-wrap:wrap}.heading h1{margin:0;font-size:28px;letter-spacing:-.04em}.heading p{margin:7px 0 0;color:#7b8798;font-size:12px}.viewer-tag{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border-radius:20px;background:#e8f2ff;color:#1769aa;font-size:11px;font-weight:800}.panel{background:#fff;border:1px solid #e8ebf2;border-radius:15px;padding:17px;box-shadow:0 5px 18px #18233b08}.toolbar{display:grid;grid-template-columns:minmax(220px,1fr) 190px 175px auto;gap:10px;margin-bottom:15px}.toolbar input,.toolbar select{width:100%;height:44px;border:1px solid #dce2ec;border-radius:9px;padding:9px 12px;background:#fff;color:#344054;font:500 13px Inter,Arial,sans-serif;min-width:0}.toolbar button{height:44px;border:0;border-radius:9px;padding:0 16px;background:#514fe5;color:white;font-weight:700;cursor:pointer}.toolbar button:disabled{opacity:.6;cursor:wait}.table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse;min-width:1120px}.table th,.table td{text-align:left;padding:14px 11px;border-bottom:1px solid #edf0f5;vertical-align:top;font-size:12px;line-height:1.55}.table th{background:#f8fafc;color:#7b8798;font-size:10px;letter-spacing:.06em;white-space:nowrap}.muted{color:#8993a3}.category{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:15px;background:#eef2ff;color:#4945c7;font-size:10px;font-weight:800}.group-label{display:inline-block;padding:6px 9px;border-radius:8px;background:#f1f3f9;color:#344054;font-weight:800;white-space:nowrap}.status-badge{display:inline-block;padding:6px 10px;border-radius:8px;font-size:10px;font-weight:800;white-space:nowrap}.status-open{background:#dcfce7;color:#166534}.status-closed{background:#dbeafe;color:#1d4ed8}.status-waiting{background:#ffedd5;color:#9a3412}.status-oos{background:#fee2e2;color:#b91c1c}.status-unknown{background:#eef0f4;color:#667085}.description{min-width:220px;max-width:310px;white-space:normal}.notes{min-width:190px;max-width:270px;white-space:normal}.empty{text-align:center!important;padding:34px!important;color:#8993a3}.message{color:#b42318;background:#fff1f0;border:1px solid #f7d2ce;border-radius:9px;padding:11px 13px;margin-bottom:12px;font-size:12px}.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#8993a3;font-size:11px;margin:0 2px 12px}.footer{text-align:center;color:#96a1b1;font-size:10px;margin-top:20px}@media(max-width:760px){main{margin:22px auto;padding:0 12px 30px}.heading h1{font-size:24px}.toolbar{grid-template-columns:1fr 1fr}.toolbar input{grid-column:1/-1}.toolbar button{grid-column:1/-1}.panel{padding:12px}.top{padding:14px 17px}}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><strong>UTILITY WORK ORDER</strong><small>PT Kobe Boga Utama · Plan Bojonegoro</small></div>
+    <a href="request-wo.html">← Form Request WO</a>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>Work Order</h1><p>Daftar permintaan pekerjaan dan perkembangan penanganan Utility Team.</p></div>
+      <span class="viewer-tag">◉ VIEWER · READ ONLY</span>
+    </div>
+    <section class="panel">
+      <div class="toolbar">
+        <input id="viewerSearch" type="search" placeholder="Cari MO, requester, lokasi, atau deskripsi..." aria-label="Cari Work Order">
+        <select id="viewerStatus" aria-label="Filter status">
+          <option value="ALL">Semua Status</option>
+          <option value="OPEN">OPEN</option>
+          <option value="CLOSED">CLOSED</option>
+          <option value="WAITING MATERIAL">WAITING MATERIAL</option>
+          <option value="OUT OF SCOPE">OUT OF SCOPE</option>
+        </select>
+        <select id="viewerGroup" aria-label="Filter PIC Group">
+          <option value="ALL">ALL</option>
+          <option value="Group A">Group A</option>
+          <option value="Group B">Group B</option>
+          <option value="Group C">Group C</option>
+        </select>
+        <button id="viewerRefresh" type="button">↻ Refresh</button>
+      </div>
+      <div class="meta"><span id="viewerCount">Memuat Work Order...</span><span id="viewerUpdated"></span></div>
+      <div id="viewerMessage" class="message" hidden></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>MO NUMBER</th><th>REQUESTER</th><th>LOCATION / CATEGORY</th><th>DESCRIPTION</th><th>CREATED</th><th>PIC GROUP</th><th>STATUS</th><th>WORK NOTES</th></tr></thead>
+          <tbody id="viewerRows"><tr><td colspan="8" class="empty">Memuat data Work Order...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <div class="footer">Utility Work Order System · PT Kobe Boga Utama · Viewer hanya dapat membaca data.</div>
+  </main>
+  <script src="assets/js/config/supabase-config.js"></script>
+  <script type="module" src="assets/js/modules/work-order-view.js"></script>
+</body>
+</html>

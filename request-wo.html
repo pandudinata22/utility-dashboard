@@ -37,6 +37,8 @@
     button{border:0;border-radius:11px;padding:13px 20px;background:#1769aa;color:#fff;font:700 12px Inter;cursor:pointer;box-shadow:0 7px 16px #1769aa30;transition:.2s}
     button:hover{background:#12588f;transform:translateY(-1px)}button:disabled{opacity:.6;cursor:wait;transform:none}
     .hint{font-size:10px;color:#8a96a7;line-height:1.6}
+    .view-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:12px 17px;border:1px solid #1769aa;border-radius:11px;color:#1769aa;background:#fff;text-decoration:none;font-size:12px;font-weight:700;transition:.2s}
+    .view-link:hover{background:#eef6ff}
     .status{display:none;margin-top:17px;padding:13px 15px;border-radius:11px;font-size:12px;line-height:1.6}
     .status.ok{display:block;background:#eaf8f0;color:#187347;border:1px solid #c9eed9}
     .status.err{display:block;background:#fff1ef;color:#b53e35;border:1px solid #f7d2ce}
@@ -111,6 +113,7 @@
         <div class="trap" aria-hidden="true"><label>Leave blank<input id="website" tabindex="-1" autocomplete="off"></label></div>
         <div class="actions">
           <button id="submitButton" type="submit">SUBMIT REQUEST&nbsp; →</button>
+          <a class="view-link" href="work-order-view.html" target="_blank" rel="noopener">VIEW WORK ORDER&nbsp; ↗</a>
           <div class="hint">Pastikan MO Number dan detail pekerjaan sudah benar sebelum mengirim permintaan.</div>
         </div>
         <div id="formStatus" class="status" role="status" aria-live="polite"></div>
