@@ -156,23 +156,40 @@ function getLatestRecord(field, consumption = false) {
   }) || null;
 }
 
-function getLatestMMBTU(prsKey) {
-  const prs = PRS[prsKey];
+// =====================================================
+// AKUMULASI PEMAKAIAN GAS
+// =====================================================
 
-  const record = rows.find(row => {
-    const usage = row[prs.usage];
+function sumConsumption(field) {
+  const validRows = rows.filter(row =>
+    validConsumption(row[field])
+  );
 
-    if (!validConsumption(usage)) return false;
+  if (!validRows.length) return null;
 
-    return getFactorByDate(row.tanggal) !== null;
-  });
+  return validRows.reduce(
+    (total, row) => total + Number(row[field]),
+    0
+  );
+}
 
-  if (!record) return null;
+// =====================================================
+// AKUMULASI MMBTU
+// =====================================================
 
-  return {
-    value: calculateMMBTU(record, prsKey),
-    record
-  };
+function sumMMBTU(prsKey) {
+  const values = rows
+    .map(row => calculateMMBTU(row, prsKey))
+    .filter(value =>
+      value !== null && Number.isFinite(value)
+    );
+
+  if (!values.length) return null;
+
+  return values.reduce(
+    (total, value) => total + value,
+    0
+  );
 }
 
 // =====================================================
@@ -343,7 +360,7 @@ function render() {
 // KPI CARDS
 // =====================================================
 
-function createKpi(title, value, unit, record) {
+function createKpi(title, value, unit, record, metaText = null) {
   const available =
     value !== null &&
     value !== undefined &&
@@ -359,19 +376,21 @@ function createKpi(title, value, unit, record) {
       </strong>
 
       ${
-        record
-          ? `
-            <div class="meta">
-              Update: ${esc(record.tanggal || '—')},
-              ${esc(String(record.jam || '').slice(0,5))}
-              <br>
-              Shift ${esc(record.shift ?? '—')}
-              · PIC ${esc(record.pic ?? '—')}
-            </div>
-          `
-          : `
-            <div class="meta">Belum tersedia</div>
-          `
+        metaText
+          ? `<div class="meta">${esc(metaText)}</div>`
+          : record
+            ? `
+              <div class="meta">
+                Update: ${esc(record.tanggal || '—')},
+                ${esc(String(record.jam || '').slice(0,5))}
+                <br>
+                Shift ${esc(record.shift ?? '—')}
+                · PIC ${esc(record.pic ?? '—')}
+              </div>
+            `
+            : `
+              <div class="meta">Belum tersedia</div>
+            `
       }
     </article>
   `;
@@ -380,34 +399,86 @@ function createKpi(title, value, unit, record) {
 function drawKpis() {
   const el = document.getElementById('umKpis');
 
-  const gd67Usage = getLatestRecord(
-    PRS.prs1.usage,
-    true
-  );
+  // PEMAKAIAN GAS
+  const gd67Usage = sumConsumption(PRS.prs1.usage);
+  const gd4Usage = sumConsumption(PRS.prs2.usage);
 
-  const gd67Pressure = getLatestRecord(
-    PRS.prs1.pressure
-  );
+  const totalUsage =
+    gd67Usage === null && gd4Usage === null
+      ? null
+      : (gd67Usage || 0) + (gd4Usage || 0);
 
-  const gd4Usage = getLatestRecord(
-    PRS.prs2.usage,
-    true
-  );
+  // ENERGI GAS
+  const gd67MMBTU = sumMMBTU('prs1');
+  const gd4MMBTU = sumMMBTU('prs2');
 
-  const gd4Pressure = getLatestRecord(
-    PRS.prs2.pressure
-  );
+  const totalMMBTU =
+    gd67MMBTU === null && gd4MMBTU === null
+      ? null
+      : (gd67MMBTU || 0) + (gd4MMBTU || 0);
 
-  const gd67MMBTU = getLatestMMBTU('prs1');
-  const gd4MMBTU = getLatestMMBTU('prs2');
+  // TEKANAN GAS: NILAI TERAKHIR
+  const gd67Pressure = getLatestRecord(PRS.prs1.pressure);
+  const gd4Pressure = getLatestRecord(PRS.prs2.pressure);
+
+  const periodMeta =
+    `${rows.length.toLocaleString('id-ID')} record pada periode terpilih`;
 
   el.innerHTML = [
+
+    // KELOMPOK 1: PEMAKAIAN GAS
+
+    createKpi(
+      'Total Pemakaian Gas',
+      totalUsage,
+      'm³',
+      null,
+      periodMeta
+    ),
+
     createKpi(
       'Pemakaian Gas GD 6/7',
-      gd67Usage?.[PRS.prs1.usage] ?? null,
+      gd67Usage,
       'm³',
-      gd67Usage
+      null,
+      periodMeta
     ),
+
+    createKpi(
+      'Pemakaian Gas GD 4',
+      gd4Usage,
+      'm³',
+      null,
+      periodMeta
+    ),
+
+    // KELOMPOK 2: MMBTU
+
+    createKpi(
+      'Total MMBTU',
+      totalMMBTU,
+      'MMBTU',
+      null,
+      'Akumulasi GD 6/7 + GD 4'
+    ),
+
+    createKpi(
+      'MMBTU GD 6/7',
+      gd67MMBTU,
+      'MMBTU',
+      null,
+      'Akumulasi periode terpilih'
+    ),
+
+    createKpi(
+      'MMBTU GD 4',
+      gd4MMBTU,
+      'MMBTU',
+      null,
+      'Akumulasi periode terpilih'
+    ),
+
+    // KELOMPOK 3: TEKANAN GAS
 
     createKpi(
       'Tekanan Gas GD 6/7',
@@ -417,39 +488,17 @@ function drawKpis() {
     ),
 
     createKpi(
-      'MMBTU GD 6/7',
-      gd67MMBTU?.value ?? null,
-      'MMBTU',
-      gd67MMBTU?.record
-    ),
-
-    createKpi(
-      'Pemakaian Gas GD 4',
-      gd4Usage?.[PRS.prs2.usage] ?? null,
-      'm³',
-      gd4Usage
-    ),
-
-    createKpi(
       'Tekanan Gas GD 4',
       gd4Pressure?.[PRS.prs2.pressure] ?? null,
       'bar',
       gd4Pressure
-    ),
-
-    createKpi(
-      'MMBTU GD 4',
-      gd4MMBTU?.value ?? null,
-      'MMBTU',
-      gd4MMBTU?.record
     )
+
   ].join('');
 }
 
 // =====================================================
 // DATASET GRAFIK
-// Semua kategori = 2 garis
-// PRS 1 / PRS 2 = 1 garis
 // =====================================================
 
 function getTrendDatasets() {
@@ -509,19 +558,18 @@ function drawTrend() {
 
   const datasets = getTrendDatasets();
 
-  // Susun ulang data mengikuti urutan waktu grafik.
   datasets.forEach(dataset => {
-    dataset.data = chartRows.map(row => {
-      const prsKey = dataset.label.startsWith('PRS 1')
-        ? 'prs1'
-        : 'prs2';
+    const prsKey = dataset.label.startsWith('PRS 1')
+      ? 'prs1'
+      : 'prs2';
 
-      return getParameterValue(
+    dataset.data = chartRows.map(row =>
+      getParameterValue(
         row,
         prsKey,
         trendParameter
-      );
-    });
+      )
+    );
   });
 
   const hasData = datasets.some(dataset =>
