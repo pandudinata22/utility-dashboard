@@ -25,7 +25,7 @@ const GROUP_INFO = [
   {
     name: 'Group B',
     leader: 'Heru (TL)',
-    members: 'Kalim, Ojan, Faqih, Juan',
+    members: 'Kalim, Ojan, Faqih, Amin, Juan',
     color: 'green'
   },
   {
