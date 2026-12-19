@@ -33,12 +33,14 @@
     input:focus,select:focus,textarea:focus{border-color:#3b82c4;box-shadow:0 0 0 3px #3b82c41a;background:#fff}
     input::placeholder,textarea::placeholder{color:#a5afbd}
     .required{color:#dc5b55;margin-left:3px}
-    .actions{display:flex;align-items:center;gap:14px;margin-top:23px}
+    .actions{display:flex;align-items:center;gap:14px;margin-top:23px;flex-wrap:wrap}
+    .view-link{display:inline-flex;align-items:center;justify-content:center;border:1px solid #1769aa;border-radius:11px;padding:12px 17px;color:#1769aa;background:#fff;text-decoration:none;font:700 11px Inter,Arial,sans-serif;white-space:nowrap}
+    .view-link:hover{background:#eef6ff}
+    .field-help{font-size:10px;color:#718096;line-height:1.5;margin-top:-1px}.field[hidden]{display:none!important}
+    .generated-mo{background:#eef6ff;border-color:#bfdbfe;color:#175a91;font-weight:700}
     button{border:0;border-radius:11px;padding:13px 20px;background:#1769aa;color:#fff;font:700 12px Inter;cursor:pointer;box-shadow:0 7px 16px #1769aa30;transition:.2s}
     button:hover{background:#12588f;transform:translateY(-1px)}button:disabled{opacity:.6;cursor:wait;transform:none}
     .hint{font-size:10px;color:#8a96a7;line-height:1.6}
-    .view-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:12px 17px;border:1px solid #1769aa;border-radius:11px;color:#1769aa;background:#fff;text-decoration:none;font-size:12px;font-weight:700;transition:.2s}
-    .view-link:hover{background:#eef6ff}
     .status{display:none;margin-top:17px;padding:13px 15px;border-radius:11px;font-size:12px;line-height:1.6}
     .status.ok{display:block;background:#eaf8f0;color:#187347;border:1px solid #c9eed9}
     .status.err{display:block;background:#fff1ef;color:#b53e35;border:1px solid #f7d2ce}
@@ -64,9 +66,19 @@
           <div><h2>Requester Information</h2><p>Informasi karyawan yang mengajukan permintaan.</p></div>
         </div>
         <div class="grid">
-          <div class="field">
-            <label for="moNumber">MO Number<span class="required">*</span></label>
-            <input id="moNumber" name="requester_wo_number" type="text" required maxlength="100" autocomplete="off">
+          <div class="field span2">
+            <label for="requestType">Request Category<span class="required">*</span></label>
+            <select id="requestType" name="request_category" required>
+              <option value="">Select request category</option>
+              <option value="OFFICE">Office</option>
+              <option value="NON OFFICE">Non Office</option>
+            </select>
+            <div class="field-help">Office: MO Number dibuat otomatis oleh Utility System. Non Office: gunakan MO Number dari Fiori SAP KOBE.</div>
+          </div>
+          <div class="field" id="moField">
+            <label for="moNumber">MO Number SAP<span class="required">*</span></label>
+            <input id="moNumber" name="requester_wo_number" type="text" inputmode="numeric" minlength="12" maxlength="12" pattern="[0-9]{12}" autocomplete="off" placeholder="Contoh: 220000009752" title="MO Number SAP harus tepat 12 digit angka">
+            <div class="field-help">Format wajib: tepat 12 digit angka. Contoh: 220000009752 atau 240000007479.</div>
           </div>
           <div class="field">
             <label for="requesterName">Requester Name<span class="required">*</span></label>
@@ -114,7 +126,7 @@
         <div class="actions">
           <button id="submitButton" type="submit">SUBMIT REQUEST&nbsp; →</button>
           <a class="view-link" href="work-order-view.html" target="_blank" rel="noopener">VIEW WO&nbsp; ↗</a>
-          <div class="hint">Pastikan MO Number dan detail pekerjaan sudah benar sebelum mengirim permintaan.</div>
+          <div class="hint">Pastikan kategori dan detail pekerjaan sudah benar sebelum mengirim permintaan.</div>
         </div>
         <div id="formStatus" class="status" role="status" aria-live="polite"></div>
       </form>
@@ -127,14 +139,55 @@
     const form = document.getElementById('requestForm');
     const button = document.getElementById('submitButton');
     const statusBox = document.getElementById('formStatus');
+    const requestType = document.getElementById('requestType');
+    const moField = document.getElementById('moField');
+    const moNumber = document.getElementById('moNumber');
 
     function showStatus(message, type) {
       statusBox.textContent = message;
       statusBox.className = 'status ' + type;
     }
 
+    function updateMoInput() {
+      const isOffice = requestType.value === 'OFFICE';
+      const isNonOffice = requestType.value === 'NON OFFICE';
+      moField.hidden = !isNonOffice;
+      moNumber.required = isNonOffice;
+      moNumber.disabled = !isNonOffice;
+      moNumber.pattern = '[0-9]{12}';
+      moNumber.minLength = 12;
+      moNumber.maxLength = 12;
+      moNumber.setCustomValidity('');
+      moNumber.value = '';
+      if (isOffice) {
+        moNumber.placeholder = 'Dibuat otomatis oleh Utility System';
+      } else {
+        moNumber.placeholder = 'Masukkan MO Number dari Fiori SAP KOBE';
+      }
+    }
+    requestType.addEventListener('change', updateMoInput);
+    moNumber.addEventListener('input', () => {
+      // SAP MO Number hanya angka; batasi input agar tidak bisa menambah karakter lain.
+      moNumber.value = moNumber.value.replace(/\D/g, '').slice(0, 12);
+      moNumber.setCustomValidity('');
+    });
+    moNumber.addEventListener('blur', () => {
+      if (requestType.value === 'NON OFFICE' && moNumber.value && !/^\d{12}$/.test(moNumber.value)) {
+        moNumber.setCustomValidity('Format MO SAP tidak sesuai. Harus tepat 12 digit angka.');
+      } else {
+        moNumber.setCustomValidity('');
+      }
+    });
+    updateMoInput();
+
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (requestType.value === 'NON OFFICE' && !/^\d{12}$/.test(moNumber.value.trim())) {
+        moNumber.setCustomValidity('MO Number SAP tidak valid. Masukkan tepat 12 digit angka.');
+        moNumber.reportValidity();
+        return;
+      }
+      moNumber.setCustomValidity('');
       if (!form.reportValidity()) return;
       if (document.getElementById('website').value) return;
 
@@ -150,8 +203,9 @@
 
       try {
         const db = window.supabase.createClient(config.url, config.anonKey);
+        const selectedType = requestType.value;
         const payload = {
-          requester_wo_number: document.getElementById('moNumber').value.trim(),
+          request_category: selectedType,
           requester_name: document.getElementById('requesterName').value.trim(),
           requester_department: document.getElementById('department').value.trim(),
           requester_phone: document.getElementById('phone').value.trim() || null,
@@ -161,16 +215,40 @@
           additional_notes: document.getElementById('notes').value.trim() || null
         };
 
+        let generatedOrSavedMo = '';
+        if (selectedType === 'OFFICE') {
+          const { data: generatedNumber, error: numberError } = await db.rpc('generate_utility_wo_number');
+          if (numberError) {
+            if (/generate_utility_wo_number|function/i.test(numberError.message || '')) {
+              throw new Error('Fungsi nomor MO Utility belum tersedia. Jalankan SQL WORK-ORDER-MO-CATEGORY-MIGRATION.sql terlebih dahulu di Supabase.');
+            }
+            throw numberError;
+          }
+          generatedOrSavedMo = generatedNumber;
+          payload.requester_wo_number = generatedNumber;
+        } else {
+          generatedOrSavedMo = moNumber.value.trim();
+          payload.requester_wo_number = generatedOrSavedMo;
+        }
+
         const { error } = await db.from('work_orders').insert(payload);
         if (error) {
           if (error.code === '23505') {
-            throw new Error('MO Number tersebut sudah pernah digunakan oleh departemen ini. Periksa kembali nomor MO.');
+            throw new Error('MO Number tersebut sudah pernah digunakan. Periksa kembali nomor SAP atau hubungi Utility Team.');
+          }
+          if (error.code === '42703' || /request_category/i.test(error.message || '')) {
+            throw new Error('Kolom request_category belum tersedia. Jalankan SQL WORK-ORDER-MO-CATEGORY-MIGRATION.sql terlebih dahulu di Supabase.');
           }
           throw error;
         }
 
         form.reset();
-        showStatus('Request Work Order berhasil dikirim. Utility Team akan meninjau permintaan Anda.', 'ok');
+        updateMoInput();
+        if (selectedType === 'OFFICE') {
+          showStatus(`Request berhasil dikirim. MO Number Utility Anda: ${generatedOrSavedMo}. Simpan nomor ini untuk referensi.`, 'ok');
+        } else {
+          showStatus(`Request berhasil dikirim dengan MO Number SAP: ${generatedOrSavedMo}. Utility Team akan meninjau permintaan Anda.`, 'ok');
+        }
       } catch (error) {
         showStatus(error.message || 'Permintaan belum berhasil dikirim. Silakan coba kembali.', 'err');
       } finally {
