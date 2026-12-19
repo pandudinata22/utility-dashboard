@@ -10,6 +10,7 @@ const pageMeta = {
   air:["Water Monitoring","Monitoring pembacaan meter sumur dan total pemakaian air."],
   kebersihan:["Area Cleanliness","Monitoring checklist kebersihan lokasi dan dokumentasi."],
   'work-order':["Work Order","Daftar permintaan pekerjaan dan pembaruan progres Utility Team."],
+  'project-management':["Project Management","Perencanaan proyek, timeline Gantt, dan monitoring progres pekerjaan Utility."],
   input:["Form Input","Pusat input data monitoring utility."], explorer:["Data Explorer","Pencarian dan pemeriksaan data monitoring."],
   import:["Import Data","Import data historis menggunakan template yang tervalidasi."], history:["Import History","Riwayat proses import data."],
   master_pic:["Master PIC","Referensi person in charge."], master_unit:["Master Unit","Referensi unit/lokasi monitoring."], master_batas:["Batas Parameter","Rentang validasi, warning, dan critical."], master_meter:["Master Meter","Konfigurasi pembacaan dan perhitungan meter."], utility_maps:["Utility Maps","Peta interaktif distribusi utilitas khusus Gedung 6."]
