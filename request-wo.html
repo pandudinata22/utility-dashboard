@@ -1,591 +1,121 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Request Work Order - PT Kobe Boga Utama">
   <title>Request Work Order | Utility</title>
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
   <style>
-    :root {
-      font-family: Inter, Arial, sans-serif;
-      color: #172033;
-      background: #f3f6fb;
-      font-synthesis: none;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background:
-        radial-gradient(circle at 10% 0%, #e1edff 0, transparent 32%),
-        #f4f7fb;
-    }
-
-    /* HEADER */
-
-    .top {
-      background: #102b46;
-      color: #fff;
-      padding: 18px max(22px, calc((100% - 1120px) / 2));
-      display: flex;
-      align-items: center;
-      gap: 13px;
-      box-shadow: 0 8px 25px #102b4620;
-    }
-
-    .brand strong {
-      display: block;
-      font-size: 14px;
-      letter-spacing: .04em;
-    }
-
-    .brand small {
-      display: block;
-      color: #c1d1e1;
-      font-size: 11px;
-      margin-top: 4px;
-    }
-
-    /* MAIN */
-
-    main {
-      max-width: 820px;
-      margin: 42px auto;
-      padding: 0 18px 50px;
-    }
-
-    /* HERO */
-
-    .hero {
-      background: linear-gradient(120deg, #123653, #1c5682);
-      color: #fff;
-      padding: 30px 32px;
-      border-radius: 22px 22px 0 0;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .hero:after {
-      content: "";
-      position: absolute;
-      width: 220px;
-      height: 220px;
-      border: 1px solid #ffffff22;
-      border-radius: 50%;
-      right: -55px;
-      top: -95px;
-      box-shadow:
-        0 0 0 28px #ffffff08,
-        0 0 0 58px #ffffff06;
-      pointer-events: none;
-    }
-
-    .eyebrow {
-      font-size: 10px;
-      letter-spacing: .16em;
-      font-weight: 800;
-      color: #b9d9f4;
-      text-transform: uppercase;
-    }
-
-    h1 {
-      font-size: clamp(25px, 4vw, 34px);
-      margin: 11px 0 8px;
-      letter-spacing: -.04em;
-    }
-
-    .hero p {
-      font-size: 13px;
-      color: #d5e4f2;
-      margin: 0;
-      line-height: 1.7;
-      max-width: 500px;
-    }
-
-    /* FORM CARD */
-
-    .form-card {
-      background: #fff;
-      border: 1px solid #e6ebf2;
-      border-top: 0;
-      border-radius: 0 0 22px 22px;
-      padding: 28px 32px;
-      box-shadow: 0 18px 50px #19385b12;
-    }
-
-    /* SECTION */
-
-    .section-title {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 2px 0 19px;
-    }
-
-    .section-no {
-      width: 30px;
-      height: 30px;
-      flex-shrink: 0;
-      border-radius: 10px;
-      background: #eaf3ff;
-      color: #1769aa;
-      display: grid;
-      place-items: center;
-      font-size: 12px;
-      font-weight: 800;
-    }
-
-    .section-title h2 {
-      font-size: 14px;
-      margin: 0;
-    }
-
-    .section-title p {
-      font-size: 11px;
-      color: #8290a3;
-      margin: 4px 0 0;
-    }
-
-    /* GRID FORM */
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-items: start;
-      column-gap: 20px;
-      row-gap: 20px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      align-self: start;
-      align-items: stretch;
-      min-width: 0;
-      width: 100%;
-      gap: 0;
-    }
-
-    .span2 {
-      grid-column: 1 / -1;
-    }
-
-    /* LABEL */
-
-    label {
-      display: block;
-      width: 100%;
-      font-size: 11px;
-      font-weight: 700;
-      color: #475569;
-      line-height: 1.4;
-      margin: 0 0 8px;
-    }
-
-    .required {
-      color: #dc5b55;
-      margin-left: 3px;
-    }
-
-    /* INPUT */
-
-    input,
-    select,
-    textarea {
-      display: block;
-      width: 100%;
-      max-width: 100%;
-      min-width: 0;
-      margin: 0;
-      border: 1px solid #dce4ee;
-      border-radius: 11px;
-      padding: 12px 13px;
-      font: 500 12px Inter, Arial, sans-serif;
-      color: #172033;
-      background: #fbfcfe;
-      outline: none;
-      transition: .2s;
-    }
-
-    input,
-    select {
-      height: 44px;
-    }
-
-    textarea {
-      min-height: 112px;
-      resize: vertical;
-      line-height: 1.6;
-    }
-
-    input:focus,
-    select:focus,
-    textarea:focus {
-      border-color: #3b82c4;
-      box-shadow: 0 0 0 3px #3b82c41a;
-      background: #fff;
-    }
-
-    input::placeholder,
-    textarea::placeholder {
-      color: #a5afbd;
-    }
-
-    /* HELPER TEXT */
-
-    .field-help {
-      display: block;
-      width: 100%;
-      margin-top: 7px;
-      font-size: 10px;
-      color: #718096;
-      line-height: 1.5;
-    }
-
-    .field[hidden] {
-      display: none !important;
-    }
-
-    .generated-mo {
-      background: #eef6ff;
-      border-color: #bfdbfe;
-      color: #175a91;
-      font-weight: 700;
-    }
-
-    /* BUTTONS */
-
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-top: 23px;
-      flex-wrap: wrap;
-    }
-
-    button {
-      border: 0;
-      border-radius: 11px;
-      padding: 13px 20px;
-      background: #1769aa;
-      color: #fff;
-      font: 700 12px Inter, Arial, sans-serif;
-      cursor: pointer;
-      box-shadow: 0 7px 16px #1769aa30;
-      transition: .2s;
-    }
-
-    button:hover {
-      background: #12588f;
-      transform: translateY(-1px);
-    }
-
-    button:disabled {
-      opacity: .6;
-      cursor: wait;
-      transform: none;
-    }
-
-    .view-link {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border: 1px solid #1769aa;
-      border-radius: 11px;
-      padding: 12px 17px;
-      color: #1769aa;
-      background: #fff;
-      text-decoration: none;
-      font: 700 11px Inter, Arial, sans-serif;
-      white-space: nowrap;
-    }
-
-    .view-link:hover {
-      background: #eef6ff;
-    }
-
-    .hint {
-      font-size: 10px;
-      color: #8a96a7;
-      line-height: 1.6;
-      flex: 1;
-    }
-
-    /* STATUS */
-
-    .status {
-      display: none;
-      margin-top: 17px;
-      padding: 13px 15px;
-      border-radius: 11px;
-      font-size: 12px;
-      line-height: 1.6;
-      overflow-wrap: anywhere;
-    }
-
-    .status.ok {
-      display: block;
-      background: #eaf8f0;
-      color: #187347;
-      border: 1px solid #c9eed9;
-    }
-
-    .status.err {
-      display: block;
-      background: #fff1ef;
-      color: #b53e35;
-      border: 1px solid #f7d2ce;
-    }
-
-    /* FOOTER */
-
-    .footer {
-      text-align: center;
-      color: #96a1b1;
-      font-size: 10px;
-      margin-top: 22px;
-    }
-
-    /* HONEYPOT */
-
-    .trap {
-      position: absolute;
-      left: -10000px;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-    }
-
-    /* MOBILE */
-
-    @media (max-width: 620px) {
-      main {
-        margin: 22px auto;
-        padding: 0 12px 32px;
-      }
-
-      .hero {
-        padding: 24px 21px;
-      }
-
-      .form-card {
-        padding: 22px 19px;
-      }
-
-      .grid {
-        grid-template-columns: minmax(0, 1fr);
-        row-gap: 16px;
-      }
-
-      .span2 {
-        grid-column: auto;
-      }
-
-      .actions {
-        align-items: stretch;
-        flex-direction: column;
-      }
-
-      .actions button,
-      .actions .view-link {
-        width: 100%;
-      }
-
-      .top {
-        padding: 14px 18px;
-      }
-
-      .hint {
-        text-align: center;
-      }
-    }
+    :root{font-family:Inter,Arial,sans-serif;color:#172033;background:#f3f6fb;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 10% 0%,#e1edff 0,transparent 32%),#f4f7fb}
+    .top{background:#102b46;color:#fff;padding:18px max(22px,calc((100% - 1120px)/2));display:flex;align-items:center;gap:13px;box-shadow:0 8px 25px #102b4620}
+    .brandmark{width:42px;height:42px;border-radius:13px;background:#fff;color:#123653;display:grid;place-items:center;font-size:21px;font-weight:800}
+    .brand strong{display:block;font-size:14px;letter-spacing:.04em}.brand small{display:block;color:#c1d1e1;font-size:11px;margin-top:4px}
+    main{max-width:820px;margin:42px auto;padding:0 18px 50px}
+    .hero{background:linear-gradient(120deg,#123653,#1c5682);color:#fff;padding:30px 32px;border-radius:22px 22px 0 0;position:relative;overflow:hidden}
+    .hero:after{content:"";position:absolute;width:220px;height:220px;border:1px solid #ffffff22;border-radius:50%;right:-55px;top:-95px;box-shadow:0 0 0 28px #ffffff08,0 0 0 58px #ffffff06}
+    .eyebrow{font-size:10px;letter-spacing:.16em;font-weight:800;color:#b9d9f4;text-transform:uppercase}
+    h1{font-size:clamp(25px,4vw,34px);margin:11px 0 8px;letter-spacing:-.04em}
+    .hero p{font-size:13px;color:#d5e4f2;margin:0;line-height:1.7;max-width:500px}
+    .form-card{background:#fff;border:1px solid #e6ebf2;border-top:0;border-radius:0 0 22px 22px;padding:28px 32px;box-shadow:0 18px 50px #19385b12}
+    .section-title{display:flex;align-items:center;gap:12px;margin:2px 0 19px}
+    .section-no{width:30px;height:30px;border-radius:10px;background:#eaf3ff;color:#1769aa;display:grid;place-items:center;font-size:12px;font-weight:800}
+    .section-title h2{font-size:14px;margin:0}.section-title p{font-size:11px;color:#8290a3;margin:4px 0 0}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:17px 16px}
+    .field{display:grid;gap:7px}.span2{grid-column:1/-1}
+    label{font-size:11px;font-weight:700;color:#475569}
+    input,select,textarea{width:100%;border:1px solid #dce4ee;border-radius:11px;padding:12px 13px;font:500 12px Inter,Arial,sans-serif;color:#172033;background:#fbfcfe;outline:none;transition:.2s}
+    input,select{height:44px}textarea{min-height:112px;resize:vertical;line-height:1.6}
+    input:focus,select:focus,textarea:focus{border-color:#3b82c4;box-shadow:0 0 0 3px #3b82c41a;background:#fff}
+    input::placeholder,textarea::placeholder{color:#a5afbd}
+    .required{color:#dc5b55;margin-left:3px}
+    .actions{display:flex;align-items:center;gap:14px;margin-top:23px;flex-wrap:wrap}
+    .view-link{display:inline-flex;align-items:center;justify-content:center;border:1px solid #1769aa;border-radius:11px;padding:12px 17px;color:#1769aa;background:#fff;text-decoration:none;font:700 11px Inter,Arial,sans-serif;white-space:nowrap}
+    .view-link:hover{background:#eef6ff}
+    .field-help{font-size:10px;color:#718096;line-height:1.5;margin-top:-1px}.field[hidden]{display:none!important}
+    .generated-mo{background:#eef6ff;border-color:#bfdbfe;color:#175a91;font-weight:700}
+    button{border:0;border-radius:11px;padding:13px 20px;background:#1769aa;color:#fff;font:700 12px Inter;cursor:pointer;box-shadow:0 7px 16px #1769aa30;transition:.2s}
+    button:hover{background:#12588f;transform:translateY(-1px)}button:disabled{opacity:.6;cursor:wait;transform:none}
+    .hint{font-size:10px;color:#8a96a7;line-height:1.6}
+    .status{display:none;margin-top:17px;padding:13px 15px;border-radius:11px;font-size:12px;line-height:1.6}
+    .status.ok{display:block;background:#eaf8f0;color:#187347;border:1px solid #c9eed9}
+    .status.err{display:block;background:#fff1ef;color:#b53e35;border:1px solid #f7d2ce}
+    .footer{text-align:center;color:#96a1b1;font-size:10px;margin-top:22px}
+    .trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+    .success-modal{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,31,50,.58);backdrop-filter:blur(5px)}
+    .success-modal.show{display:flex}
+    .success-dialog{width:min(100%,430px);background:#fff;border:1px solid #e5edf5;border-radius:22px;padding:30px 28px 25px;text-align:center;box-shadow:0 24px 80px rgba(8,28,52,.28);animation:successPop .22s ease-out}
+    @keyframes successPop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+    .success-icon{width:68px;height:68px;margin:0 auto 17px;border-radius:50%;display:grid;place-items:center;background:#dcfce7;color:#16a34a;font-size:35px;font-weight:800}
+    .success-dialog h2{font-size:21px;margin:0 0 9px;color:#172033}
+    .success-dialog p{font-size:12px;line-height:1.7;color:#64748b;margin:0}
+    .success-mo{display:none;margin:17px 0 0;padding:12px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:11px;color:#175a91;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+    .success-mo strong{display:block;font-size:16px;letter-spacing:.04em;margin-top:3px}
+    .success-dialog button{width:100%;margin-top:22px}
+    @media(max-width:620px){main{margin:22px auto;padding:0 12px 32px}.hero{padding:24px 21px}.form-card{padding:22px 19px}.grid{grid-template-columns:1fr}.span2{grid-column:auto}.actions{align-items:stretch;flex-direction:column}.actions button{width:100%}.top{padding:14px 18px}}
   </style>
 </head>
-
 <body>
-
-  <!-- HEADER -->
   <header class="top">
-    <div class="brand">
-      <strong>UTILITY WORK ORDER</strong>
-      <small>PT Kobe Boga Utama · Plan Bojonegoro</small>
-    </div>
+    <div class="brand"><strong>UTILITY WORK ORDER</strong><small>PT Kobe Boga Utama · Plan Bojonegoro</small></div>
   </header>
-
   <main>
-
-    <!-- HERO -->
     <section class="hero">
-      <div class="eyebrow">Maintenance Request Portal</div>
+      <div class="eyebrow">Maintenance request portal</div>
       <h1>Request Work Order</h1>
-      <p>
-        Gunakan formulir ini untuk menyampaikan kebutuhan
-        perbaikan atau pekerjaan kepada Utility Team.
-      </p>
+      <p>Gunakan formulir ini untuk menyampaikan kebutuhan perbaikan atau pekerjaan kepada Utility Team.</p>
     </section>
-
-    <!-- FORM -->
     <section class="form-card">
-
       <form id="requestForm">
-
-        <!-- SECTION 01 -->
         <div class="section-title">
           <div class="section-no">01</div>
-          <div>
-            <h2>Requester Information</h2>
-            <p>Informasi karyawan yang mengajukan permintaan.</p>
-          </div>
+          <div><h2>Requester Information</h2><p>Informasi karyawan yang mengajukan permintaan.</p></div>
         </div>
-
         <div class="grid">
-
-          <!-- REQUEST CATEGORY -->
           <div class="field span2">
-            <label for="requestType">
-              Request Category<span class="required">*</span>
-            </label>
-
-            <select
-              id="requestType"
-              name="request_category"
-              required
-            >
+            <label for="requestType">Request Category<span class="required">*</span></label>
+            <select id="requestType" name="request_category" required>
               <option value="">Select request category</option>
               <option value="OFFICE">Office</option>
               <option value="NON OFFICE">Non Office</option>
             </select>
-
-            <div class="field-help">
-              Office: MO Number dibuat otomatis oleh Utility System.
-              Non Office: gunakan MO Number dari Fiori SAP KOBE.
-            </div>
+            <div class="field-help">Office: MO Number dibuat otomatis oleh Utility System. Non Office: gunakan MO Number dari Fiori SAP KOBE.</div>
           </div>
-
-          <!-- MO NUMBER -->
-          <div class="field" id="moField" hidden>
-            <label for="moNumber">
-              MO Number SAP<span class="required">*</span>
-            </label>
-
-            <input
-              id="moNumber"
-              name="requester_wo_number"
-              type="text"
-              inputmode="numeric"
-              minlength="12"
-              maxlength="12"
-              pattern="[0-9]{12}"
-              autocomplete="off"
-              placeholder="Masukkan MO Number dari Fiori SAP KOBE"
-              title="MO Number SAP harus tepat 12 digit angka"
-            >
-
-            <div class="field-help">
-              Format wajib: tepat 12 digit angka.
-              Contoh: 220000009752 atau 240000007479.
-            </div>
+          <div class="field" id="moField">
+            <label for="moNumber">MO Number SAP<span class="required">*</span></label>
+            <input id="moNumber" name="requester_wo_number" type="text" inputmode="numeric" minlength="12" maxlength="12" pattern="[0-9]{12}" autocomplete="off" placeholder="Contoh: 220000009752" title="MO Number SAP harus tepat 12 digit angka">
+            <div class="field-help">Format wajib: tepat 12 digit angka. Contoh: 220000009752 atau 240000007479.</div>
           </div>
-
-          <!-- REQUESTER NAME -->
           <div class="field">
-            <label for="requesterName">
-              Requester Name<span class="required">*</span>
-            </label>
-
-            <input
-              id="requesterName"
-              name="requester_name"
-              type="text"
-              required
-              maxlength="120"
-              autocomplete="name"
-              placeholder="Enter your full name"
-            >
+            <label for="requesterName">Requester Name<span class="required">*</span></label>
+            <input id="requesterName" name="requester_name" type="text" required maxlength="120" autocomplete="name" placeholder="Enter your full name">
           </div>
-
-          <!-- DEPARTMENT -->
           <div class="field">
-            <label for="department">
-              Department<span class="required">*</span>
-            </label>
-
-            <input
-              id="department"
-              name="requester_department"
-              type="text"
-              required
-              maxlength="100"
-              placeholder="Enter department"
-            >
+            <label for="department">Department<span class="required">*</span></label>
+            <input id="department" name="requester_department" type="text" required maxlength="100" placeholder="Enter department">
           </div>
-
-          <!-- WHATSAPP -->
           <div class="field">
             <label for="phone">WhatsApp Number</label>
-
-            <input
-              id="phone"
-              name="requester_phone"
-              type="tel"
-              maxlength="30"
-              autocomplete="tel"
-              placeholder="Enter phone number"
-            >
+            <input id="phone" name="requester_phone" type="tel" maxlength="30" autocomplete="tel" placeholder="Enter phone number">
           </div>
-
         </div>
 
-        <!-- SECTION 02 -->
         <div class="section-title" style="margin-top:29px">
           <div class="section-no">02</div>
-          <div>
-            <h2>Work Description</h2>
-            <p>Jelaskan lokasi dan kebutuhan pekerjaan secara singkat dan jelas.</p>
-          </div>
+          <div><h2>Work Description</h2><p>Jelaskan lokasi dan kebutuhan pekerjaan secara singkat dan jelas.</p></div>
         </div>
-
         <div class="grid">
-
-          <!-- LOCATION -->
           <div class="field span2">
-            <label for="location">
-              Location<span class="required">*</span>
-            </label>
-
-            <input
-              id="location"
-              name="location"
-              type="text"
-              required
-              maxlength="180"
-              placeholder="Enter work location"
-            >
+            <label for="location">Location<span class="required">*</span></label>
+            <input id="location" name="location" type="text" required maxlength="180" placeholder="Enter work location">
           </div>
-
-          <!-- WORK CATEGORY -->
           <div class="field span2">
-            <label for="category">
-              Work Category<span class="required">*</span>
-            </label>
-
-            <select
-              id="category"
-              name="issue_category"
-              required
-            >
+            <label for="category">Work Category<span class="required">*</span></label>
+            <select id="category" name="issue_category" required>
               <option value="">Select work category</option>
               <option>Mechanical</option>
               <option>Electrical</option>
@@ -593,209 +123,131 @@
               <option>Other</option>
             </select>
           </div>
-
-          <!-- DESCRIPTION -->
           <div class="field span2">
-            <label for="description">
-              Problem / Work Description<span class="required">*</span>
-            </label>
-
-            <textarea
-              id="description"
-              name="issue_detail"
-              required
-              maxlength="3000"
-              placeholder="Describe the problem or work required"
-            ></textarea>
+            <label for="description">Problem / Work Description<span class="required">*</span></label>
+            <textarea id="description" name="issue_detail" required maxlength="3000" placeholder="Describe the problem or work required"></textarea>
           </div>
-
-          <!-- ADDITIONAL NOTES -->
           <div class="field span2">
             <label for="notes">Additional Notes</label>
-
-            <textarea
-              id="notes"
-              name="additional_notes"
-              maxlength="1500"
-              placeholder="Additional information (optional)"
-              style="min-height:76px"
-            ></textarea>
+            <textarea id="notes" name="additional_notes" maxlength="1500" placeholder="Additional information (optional)" style="min-height:76px"></textarea>
           </div>
-
         </div>
-
-        <!-- HONEYPOT -->
-        <div class="trap" aria-hidden="true">
-          <label>
-            Leave blank
-            <input id="website" tabindex="-1" autocomplete="off">
-          </label>
-        </div>
-
-        <!-- ACTIONS -->
+        <div class="trap" aria-hidden="true"><label>Leave blank<input id="website" tabindex="-1" autocomplete="off"></label></div>
         <div class="actions">
-
-          <button id="submitButton" type="submit">
-            SUBMIT REQUEST&nbsp; →
-          </button>
-
-          <a
-            class="view-link"
-            href="work-order-view.html"
-            target="_blank"
-            rel="noopener"
-          >
-            VIEW WO&nbsp; ↗
-          </a>
-
-          <div class="hint">
-            Pastikan kategori dan detail pekerjaan sudah benar
-            sebelum mengirim permintaan.
-          </div>
-
+          <button id="submitButton" type="submit">SUBMIT REQUEST&nbsp; →</button>
+          <a class="view-link" href="work-order-view.html" target="_blank" rel="noopener">VIEW WO&nbsp; ↗</a>
+          <div class="hint">Pastikan kategori dan detail pekerjaan sudah benar sebelum mengirim permintaan.</div>
         </div>
-
-        <div
-          id="formStatus"
-          class="status"
-          role="status"
-          aria-live="polite"
-        ></div>
-
+        <div id="formStatus" class="status" role="status" aria-live="polite"></div>
       </form>
     </section>
-
-    <div class="footer">
-      Utility Work Order System · PT Kobe Boga Utama
-    </div>
-
+    <div class="footer">Utility Work Order System · PT Kobe Boga Utama</div>
   </main>
 
-  <!-- SUPABASE CONFIG -->
-  <script src="assets/js/config/supabase-config.js"></script>
+  <div id="successModal" class="success-modal" role="dialog" aria-modal="true" aria-labelledby="successTitle" aria-describedby="successMessage">
+    <div class="success-dialog">
+      <div class="success-icon" aria-hidden="true">✓</div>
+      <h2 id="successTitle">Request Berhasil Dikirim!</h2>
+      <p id="successMessage">Permintaan Work Order Anda telah berhasil tersimpan. Utility Team akan meninjau permintaan Anda.</p>
+      <div id="successMo" class="success-mo"></div>
+      <button id="successClose" type="button">Selesai</button>
+    </div>
+  </div>
 
+  <script src="assets/js/config/supabase-config.js"></script>
   <script>
     const form = document.getElementById('requestForm');
     const button = document.getElementById('submitButton');
     const statusBox = document.getElementById('formStatus');
-
     const requestType = document.getElementById('requestType');
     const moField = document.getElementById('moField');
     const moNumber = document.getElementById('moNumber');
+    const successModal = document.getElementById('successModal');
+    const successMessage = document.getElementById('successMessage');
+    const successMo = document.getElementById('successMo');
+    const successClose = document.getElementById('successClose');
 
-    /* =====================================
-       STATUS MESSAGE
-    ===================================== */
+    function openSuccessPopup(selectedType, savedMo) {
+      successMessage.textContent = 'Permintaan Work Order Anda telah berhasil tersimpan. Utility Team akan meninjau permintaan Anda.';
+      if (savedMo) {
+        successMo.innerHTML = selectedType === 'OFFICE'
+          ? 'MO Number Utility Anda<strong></strong>'
+          : 'MO Number SAP<strong></strong>';
+        successMo.querySelector('strong').textContent = savedMo;
+        successMo.style.display = 'block';
+      } else {
+        successMo.textContent = '';
+        successMo.style.display = 'none';
+      }
+      successModal.classList.add('show');
+      document.body.style.overflow = 'hidden';
+      successClose.focus();
+    }
+
+    function closeSuccessPopup() {
+      successModal.classList.remove('show');
+      document.body.style.overflow = '';
+    }
+
+    successClose.addEventListener('click', closeSuccessPopup);
+    successModal.addEventListener('click', (event) => {
+      if (event.target === successModal) closeSuccessPopup();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && successModal.classList.contains('show')) closeSuccessPopup();
+    });
 
     function showStatus(message, type) {
       statusBox.textContent = message;
       statusBox.className = 'status ' + type;
     }
 
-    /* =====================================
-       REQUEST CATEGORY
-    ===================================== */
-
     function updateMoInput() {
       const isOffice = requestType.value === 'OFFICE';
       const isNonOffice = requestType.value === 'NON OFFICE';
-
-      // MO hanya tampil untuk Non Office
       moField.hidden = !isNonOffice;
-
-      // Wajib diisi hanya untuk Non Office
       moNumber.required = isNonOffice;
       moNumber.disabled = !isNonOffice;
-
-      // Format MO SAP tepat 12 digit
       moNumber.pattern = '[0-9]{12}';
       moNumber.minLength = 12;
       moNumber.maxLength = 12;
-
       moNumber.setCustomValidity('');
       moNumber.value = '';
-
       if (isOffice) {
-        moNumber.placeholder =
-          'Dibuat otomatis oleh Utility System';
+        moNumber.placeholder = 'Dibuat otomatis oleh Utility System';
       } else {
-        moNumber.placeholder =
-          'Masukkan MO Number dari Fiori SAP KOBE';
+        moNumber.placeholder = 'Masukkan MO Number dari Fiori SAP KOBE';
       }
     }
-
     requestType.addEventListener('change', updateMoInput);
-
-    /* =====================================
-       VALIDASI MO SAP
-    ===================================== */
-
     moNumber.addEventListener('input', () => {
-
-      // Hanya angka dan maksimal 12 digit
-      moNumber.value = moNumber.value
-        .replace(/\D/g, '')
-        .slice(0, 12);
-
+      // SAP MO Number hanya angka; batasi input agar tidak bisa menambah karakter lain.
+      moNumber.value = moNumber.value.replace(/\D/g, '').slice(0, 12);
       moNumber.setCustomValidity('');
     });
-
     moNumber.addEventListener('blur', () => {
-
-      if (
-        requestType.value === 'NON OFFICE' &&
-        moNumber.value &&
-        !/^\d{12}$/.test(moNumber.value)
-      ) {
-        moNumber.setCustomValidity(
-          'Format MO SAP tidak sesuai. Harus tepat 12 digit angka.'
-        );
+      if (requestType.value === 'NON OFFICE' && moNumber.value && !/^\d{12}$/.test(moNumber.value)) {
+        moNumber.setCustomValidity('Format MO SAP tidak sesuai. Harus tepat 12 digit angka.');
       } else {
         moNumber.setCustomValidity('');
       }
     });
-
     updateMoInput();
 
-    /* =====================================
-       SUBMIT REQUEST
-    ===================================== */
-
     form.addEventListener('submit', async (event) => {
-
       event.preventDefault();
-
-      // Validasi MO Non Office
-      if (
-        requestType.value === 'NON OFFICE' &&
-        !/^\d{12}$/.test(moNumber.value.trim())
-      ) {
-        moNumber.setCustomValidity(
-          'MO Number SAP tidak valid. Masukkan tepat 12 digit angka.'
-        );
-
+      if (requestType.value === 'NON OFFICE' && !/^\d{12}$/.test(moNumber.value.trim())) {
+        moNumber.setCustomValidity('MO Number SAP tidak valid. Masukkan tepat 12 digit angka.');
         moNumber.reportValidity();
         return;
       }
-
       moNumber.setCustomValidity('');
-
       if (!form.reportValidity()) return;
-
-      // Honeypot anti-spam
       if (document.getElementById('website').value) return;
 
       const config = window.UTILITY_SUPABASE_CONFIG || {};
-
-      if (
-        !config.url ||
-        !config.anonKey ||
-        !window.supabase?.createClient
-      ) {
-        showStatus(
-          'Konfigurasi koneksi database belum tersedia. Silakan hubungi Utility Team.',
-          'err'
-        );
+      if (!config.url || !config.anonKey || !window.supabase?.createClient) {
+        showStatus('Konfigurasi koneksi database belum tersedia. Silakan hubungi Utility Team.', 'err');
         return;
       }
 
@@ -804,171 +256,56 @@
       statusBox.className = 'status';
 
       try {
-
-        const db = window.supabase.createClient(
-          config.url,
-          config.anonKey
-        );
-
+        const db = window.supabase.createClient(config.url, config.anonKey);
         const selectedType = requestType.value;
-
-        // Payload dasar
         const payload = {
           request_category: selectedType,
-
-          requester_name:
-            document.getElementById('requesterName').value.trim(),
-
-          requester_department:
-            document.getElementById('department').value.trim(),
-
-          requester_phone:
-            document.getElementById('phone').value.trim() || null,
-
-          location:
-            document.getElementById('location').value.trim(),
-
-          issue_category:
-            document.getElementById('category').value,
-
-          issue_detail:
-            document.getElementById('description').value.trim(),
-
-          additional_notes:
-            document.getElementById('notes').value.trim() || null
+          requester_name: document.getElementById('requesterName').value.trim(),
+          requester_department: document.getElementById('department').value.trim(),
+          requester_phone: document.getElementById('phone').value.trim() || null,
+          location: document.getElementById('location').value.trim(),
+          issue_category: document.getElementById('category').value,
+          issue_detail: document.getElementById('description').value.trim(),
+          additional_notes: document.getElementById('notes').value.trim() || null
         };
 
         let generatedOrSavedMo = '';
-
-        /* =================================
-           OFFICE: GENERATE MO OTOMATIS
-        ================================= */
-
         if (selectedType === 'OFFICE') {
-
-          const {
-            data: generatedNumber,
-            error: numberError
-          } = await db.rpc('generate_utility_wo_number');
-
+          const { data: generatedNumber, error: numberError } = await db.rpc('generate_utility_wo_number');
           if (numberError) {
-
-            if (
-              /generate_utility_wo_number|function/i.test(
-                numberError.message || ''
-              )
-            ) {
-              throw new Error(
-                'Fungsi nomor MO Utility belum tersedia. Jalankan SQL WORK-ORDER-MO-CATEGORY-MIGRATION.sql terlebih dahulu di Supabase.'
-              );
+            if (/generate_utility_wo_number|function/i.test(numberError.message || '')) {
+              throw new Error('Fungsi nomor MO Utility belum tersedia. Jalankan SQL WORK-ORDER-MO-CATEGORY-MIGRATION.sql terlebih dahulu di Supabase.');
             }
-
             throw numberError;
           }
-
-          if (!generatedNumber) {
-            throw new Error(
-              'Nomor MO Utility gagal dibuat. Silakan coba kembali.'
-            );
-          }
-
           generatedOrSavedMo = generatedNumber;
           payload.requester_wo_number = generatedNumber;
-        }
-
-        /* =================================
-           NON OFFICE: MO DARI SAP
-        ================================= */
-
-        else if (selectedType === 'NON OFFICE') {
-
+        } else {
           generatedOrSavedMo = moNumber.value.trim();
-
-          if (!/^\d{12}$/.test(generatedOrSavedMo)) {
-            throw new Error(
-              'MO Number SAP harus tepat 12 digit angka.'
-            );
-          }
-
           payload.requester_wo_number = generatedOrSavedMo;
         }
 
-        else {
-          throw new Error(
-            'Silakan pilih Request Category terlebih dahulu.'
-          );
-        }
-
-        /* =================================
-           INSERT KE SUPABASE
-        ================================= */
-
-        const { error } = await db
-          .from('work_orders')
-          .insert(payload);
-
+        const { error } = await db.from('work_orders').insert(payload);
         if (error) {
-
           if (error.code === '23505') {
-            throw new Error(
-              'MO Number tersebut sudah pernah digunakan. Periksa kembali nomor SAP atau hubungi Utility Team.'
-            );
+            throw new Error('MO Number tersebut sudah pernah digunakan. Periksa kembali nomor SAP atau hubungi Utility Team.');
           }
-
-          if (
-            error.code === '42703' ||
-            /request_category/i.test(error.message || '')
-          ) {
-            throw new Error(
-              'Kolom request_category belum tersedia. Jalankan SQL WORK-ORDER-MO-CATEGORY-MIGRATION.sql terlebih dahulu di Supabase.'
-            );
+          if (error.code === '42703' || /request_category/i.test(error.message || '')) {
+            throw new Error('Kolom request_category belum tersedia. Jalankan SQL WORK-ORDER-MO-CATEGORY-MIGRATION.sql terlebih dahulu di Supabase.');
           }
-
           throw error;
         }
 
-        /* =================================
-           SUCCESS
-        ================================= */
-
         form.reset();
         updateMoInput();
-
-        if (selectedType === 'OFFICE') {
-
-          showStatus(
-            `Request berhasil dikirim. MO Number Utility Anda: ${generatedOrSavedMo}. Simpan nomor ini untuk referensi.`,
-            'ok'
-          );
-
-        } else {
-
-          showStatus(
-            `Request berhasil dikirim dengan MO Number SAP: ${generatedOrSavedMo}. Utility Team akan meninjau permintaan Anda.`,
-            'ok'
-          );
-
-        }
-
+        openSuccessPopup(selectedType, generatedOrSavedMo);
       } catch (error) {
-
-        console.error('Work Order Submit Error:', error);
-
-        showStatus(
-          error.message ||
-          'Permintaan belum berhasil dikirim. Silakan coba kembali.',
-          'err'
-        );
-
+        showStatus(error.message || 'Permintaan belum berhasil dikirim. Silakan coba kembali.', 'err');
       } finally {
-
         button.disabled = false;
         button.innerHTML = 'SUBMIT REQUEST&nbsp; →';
-
       }
-
     });
   </script>
-
 </body>
 </html>
