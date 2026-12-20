@@ -22,7 +22,7 @@ function ensureLayout(root) {
   if (root.querySelector('.pm-wrap')) return;
   root.innerHTML = `
     <div class="pm-wrap">
-      <section class="pm-hero"><div><span class="pm-eyebrow">UTILITY ENGINEERING WORKSPACE</span><h2>Project Management</h2><p>Rencanakan pekerjaan, pantau progres, dan kendalikan timeline proyek Utility dalam satu tempat.</p></div><button class="pm-primary" id="pmAddProject">＋ Add New Project</button></section>
+      <section class="pm-hero"><div><span class="pm-eyebrow">UTILITY PROJECT WORKSPACE</span><h2>Project Management</h2><p>Rencanakan pekerjaan, pantau progres, dan kendalikan timeline proyek Utility dalam satu tempat.</p></div><button class="pm-primary" id="pmAddProject">＋ Add New Project</button></section>
       <section class="pm-kpis" id="pmKpis"></section>
       <section class="pm-panel"><div class="pm-section-head"><div><h3>Project Timeline</h3><p>Visualisasi jadwal proyek dan sub-pekerjaan dalam Gantt Chart.</p></div><div class="pm-toolbar"><div class="pm-expand-switch"><button type="button" id="pmExpandAll">Expand All</button><button type="button" id="pmCollapseAll">Collapse All</button></div><div class="pm-view-switch"><button data-view="day">Day</button><button data-view="week">Week</button><button data-view="month" class="active">Month</button><button data-view="quarter">Quarter</button></div></div></div><div id="pmGantt" class="pm-gantt-wrap"></div></section>
       <section class="pm-panel"><div class="pm-section-head"><div><h3>Project List</h3><p>Pilih project untuk melihat detail dan mengelola sub-pekerjaan.</p></div><input id="pmSearch" class="pm-search" placeholder="Cari nama project..."></div><div id="pmProjectList"></div></section>
