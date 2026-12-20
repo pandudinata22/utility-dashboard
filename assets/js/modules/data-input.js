@@ -158,6 +158,14 @@ export async function refreshDataInput() {
       .di-warning ul{margin:5px 0 0;padding-left:19px}
       .di-warning li{margin:2px 0}
       .di-actions .btn-primary{min-height:42px;padding:0 20px;border-radius:10px}
+      .di-success-overlay{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55);backdrop-filter:blur(4px)}
+      .di-success-overlay.is-open{display:flex}
+      .di-success-dialog{width:min(100%,420px);padding:30px 26px 24px;background:#fff;border:1px solid #e5eaf2;border-radius:20px;box-shadow:0 24px 70px rgba(15,23,42,.24);text-align:center;animation:diSuccessIn .2s ease-out}
+      .di-success-icon{width:68px;height:68px;margin:0 auto 17px;display:grid;place-items:center;border-radius:50%;background:#dcfce7;color:#16a34a;font-size:38px;font-weight:800}
+      .di-success-dialog h3{margin:0 0 9px;color:#172033;font-size:21px}
+      .di-success-dialog p{margin:0 0 22px;color:#64748b;font-size:14px;line-height:1.55}
+      .di-success-dialog button{min-width:130px;min-height:42px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer}
+      @keyframes diSuccessIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 
       /* Tampilan field Air Backwash ketika tidak aktif */
       .di-field select:disabled {
@@ -214,6 +222,15 @@ export async function refreshDataInput() {
         </div>
       </form>
     </section>
+
+    <div class="di-success-overlay" id="di-success-overlay" role="presentation" aria-hidden="true">
+      <div class="di-success-dialog" role="dialog" aria-modal="true" aria-labelledby="di-success-title" aria-describedby="di-success-message">
+        <div class="di-success-icon" aria-hidden="true">✓</div>
+        <h3 id="di-success-title">Data Berhasil Disimpan!</h3>
+        <p id="di-success-message">Data monitoring utility Anda telah berhasil tersimpan ke database.</p>
+        <button type="button" id="di-success-close">Selesai</button>
+      </div>
+    </div>
   `;
 
   const category = root.querySelector('#di-category');
@@ -221,6 +238,29 @@ export async function refreshDataInput() {
   const form = root.querySelector('#di-form');
   const status = root.querySelector('#di-status');
   const save = root.querySelector('#di-save');
+  const successOverlay = root.querySelector('#di-success-overlay');
+  const successClose = root.querySelector('#di-success-close');
+
+  function closeSuccessPopup() {
+    successOverlay.classList.remove('is-open');
+    successOverlay.setAttribute('aria-hidden','true');
+  }
+
+  function showSuccessPopup(categoryTitle) {
+    const message = root.querySelector('#di-success-message');
+    if (message) message.textContent = `Data ${categoryTitle} berhasil tersimpan ke database.`;
+    successOverlay.classList.add('is-open');
+    successOverlay.setAttribute('aria-hidden','false');
+    successClose.focus();
+  }
+
+  successClose.addEventListener('click', closeSuccessPopup);
+  successOverlay.addEventListener('click', event => {
+    if (event.target === successOverlay) closeSuccessPopup();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && successOverlay.classList.contains('is-open')) closeSuccessPopup();
+  });
 
   const periodBar = document.querySelector('.filter-bar');
   if (periodBar) periodBar.style.display = 'none';
@@ -714,6 +754,9 @@ export async function refreshDataInput() {
       status.textContent = 'Data berhasil disimpan.';
       form.reset();
       updateAutoTime();
+
+      // Popup hanya muncul setelah Supabase mengonfirmasi INSERT berhasil.
+      showSuccessPopup(cfg.title);
 
       // Setelah reset, pastikan kondisi awal field Backwash diperbarui.
       const resetBackwash = form.elements.backwash_mmf;
