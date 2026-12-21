@@ -68,7 +68,26 @@ function renderKpis(root){const total=projects.length,active=projects.filter(p=>
 function renderDistribution(root){
  const host=root.querySelector('#pmDistribution');
  const groups=['A','B','C'];
- host.innerHTML=groups.map(code=>{const members=masterPics.filter(p=>p.aktif!==false&&groupCode(p)===code);const assigned=projects.filter(p=>groupCode(p.pic)===code).length;return `<article class="pm-distribution-card group-${code.toLowerCase()}"><div class="pm-distribution-top"><b>Group ${code}</b><span>${assigned} project</span></div><div class="pm-distribution-members">${members.length?members.map(p=>`<span>${esc(p.nama)}</span>`).join(''):'<small>Belum ada PIC terdaftar untuk group ini.</small>'}</div></article>`;}).join('');
+ const counts=Object.fromEntries(groups.map(code=>[code,projects.filter(p=>groupCode(p.pic)===code).length]));
+ const total=groups.reduce((sum,code)=>sum+counts[code],0);
+ const pct=code=>total?Math.round(counts[code]/total*100):0;
+ const leaders={A:'Rifqi (TL)',B:'Heru (TL)',C:'Maul (TL)'};
+ const cards=groups.map(code=>{
+   const members=masterPics.filter(p=>p.aktif!==false&&groupCode(p)===code);
+   const leaderName=leaders[code].replace(/\s*\(TL\)/i,'').toLowerCase();
+   const others=members.filter(p=>String(p.nama||'').trim().toLowerCase()!==leaderName);
+   return `<article class="pm-distribution-card group-${code.toLowerCase()}">
+     <div class="pm-distribution-card-head">
+       <b>Group ${code}</b>
+       <strong class="pm-distribution-percent">${pct(code)}%</strong>
+     </div>
+     <div class="pm-distribution-leader">${esc(leaders[code])}</div>
+     <div class="pm-distribution-members">${others.length?others.map(p=>`<span>${esc(p.nama)}</span>`).join(''):'<small>Belum ada PIC terdaftar untuk group ini.</small>'}</div>
+     <div class="pm-distribution-track"><i style="width:${pct(code)}%"></i></div>
+     <small class="pm-distribution-count">${counts[code]} Project</small>
+   </article>`;
+ }).join('');
+ host.innerHTML=`<section class="pm-distribution-block"><div class="pm-distribution-grid">${cards}</div></section>`;
 }
 function renderProjectList(root){const q=root.querySelector('#pmSearch').value.trim().toLowerCase(),rows=projects.filter(p=>`${p.title} ${p.description||''}`.toLowerCase().includes(q));root.querySelector('#pmProjectList').innerHTML=rows.length?`<div class="pm-project-table-wrap"><table class="pm-project-table"><thead><tr><th>PROJECT</th><th>PIC / GROUP</th><th>JADWAL</th><th>PROGRESS</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map(p=>`<tr class="${p.id===selectedProjectId?'selected':''}" data-project-id="${esc(p.id)}"><td><b>${esc(p.title)}</b><small>${esc(p.description||'Tanpa deskripsi')}</small></td><td><b>${esc(p.pic?.nama||'PIC belum ditetapkan')}</b><small>${esc(p.pic?groupLabel(p.pic.group_code):'Pilih PIC pada detail project')}</small></td><td>${dateText(p.start_date)} – ${dateText(p.target_end_date)}</td><td><div class="pm-mini-progress"><i style="width:${progressOf(p)}%"></i></div><small>${progressOf(p)}%</small></td><td><span class="pm-status ${p.status.toLowerCase().replaceAll(' ','-')}">${statusLabel(p.status)}</span></td><td><button class="pm-text-btn" data-project-id="${esc(p.id)}">Detail →</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="pm-empty">Belum ada project yang sesuai.</div>';}
 function renderGantt(root){
