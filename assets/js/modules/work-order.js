@@ -181,6 +181,18 @@ function ensureLayout(root) {
         border-top: 4px solid #8b5cf6;
       }
 
+      .wo-group-distribution { margin-top: 12px; padding-top: 10px; border-top: 1px solid #edf0f4; }
+      .wo-group-distribution-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+      .wo-group-distribution-top strong { font-size:22px; line-height:1; color:#172033; }
+      .wo-group-distribution-track { height:10px; margin:10px 0 6px; border-radius:99px; background:#edf0f4; overflow:hidden; }
+      .wo-group-distribution-fill { display:block; height:100%; width:0; border-radius:99px; transition:width .25s ease; }
+      .wo-group-info.blue .wo-group-distribution-fill { background:#3b82f6; }
+      .wo-group-info.green .wo-group-distribution-fill { background:#10b981; }
+      .wo-group-info.orange .wo-group-distribution-fill { background:#f59e0b; }
+      .wo-group-distribution small { color:#8491a3; font-size:11px; }
+      @media(max-width:900px){ .wo-groups{grid-template-columns:repeat(2,minmax(0,1fr));} }
+      @media(max-width:560px){ .wo-groups{grid-template-columns:1fr;} }
+
       .wo-progress-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -509,6 +521,18 @@ function ensureLayout(root) {
               <h4>${esc(g.name)}</h4>
               <p><b>${esc(g.leader)}</b></p>
               <p>${esc(g.members)}</p>
+              ${g.name !== 'ALL' ? `
+                <div class="wo-group-distribution">
+                  <div class="wo-group-distribution-top">
+                    <span></span>
+                    <strong id="woGroupPct${g.name.slice(-1)}">0%</strong>
+                  </div>
+                  <div class="wo-group-distribution-track">
+                    <i class="wo-group-distribution-fill" id="woGroupBar${g.name.slice(-1)}"></i>
+                  </div>
+                  <small id="woGroupCount${g.name.slice(-1)}">0 WO</small>
+                </div>
+              ` : ''}
             </article>
           `).join('')}
         </div>
@@ -523,17 +547,6 @@ function ensureLayout(root) {
 
         <div class="wo-progress-grid" id="woProgress">
           <div class="wo-muted">Memuat progres group...</div>
-        </div>
-      </section>
-
-      <section class="wo-panel">
-        <h3 class="wo-section-title">WO Distribution by Group</h3>
-        <p class="wo-section-subtitle">
-          Persentase jumlah Work Order yang ditangani oleh masing-masing group.
-        </p>
-
-        <div class="wo-distribution-grid" id="woDistribution">
-          <div class="wo-muted">Memuat distribusi Work Order...</div>
         </div>
       </section>
 
@@ -782,92 +795,36 @@ function renderProgress() {
 }
 
 function renderDistribution() {
-  const el = document.getElementById('woDistribution');
-  if (!el) return;
-
   const groups = GROUP_INFO.filter(g => g.name !== 'ALL');
-
   const counts = groups.map(group => ({
     ...group,
-    count: records.filter(r =>
-      r.assigned_group === group.name
-    ).length
+    count: records.filter(r => r.assigned_group === group.name).length
   }));
+  const total = counts.reduce((sum, group) => sum + group.count, 0);
 
-  const total = counts.reduce(
-    (sum, group) => sum + group.count,
-    0
-  );
-
-  // Metode largest remainder agar total persentase tepat 100%.
+  // Largest remainder: persentase Group A+B+C selalu tepat 100% bila ada WO ber-PIC.
   const percentages = counts.map(group => {
-    const exact = total
-      ? (group.count / total) * 100
-      : 0;
-
-    return {
-      value: Math.floor(exact),
-      remainder: exact - Math.floor(exact)
-    };
+    const exact = total ? (group.count / total) * 100 : 0;
+    return { value: Math.floor(exact), remainder: exact - Math.floor(exact) };
   });
 
   if (total > 0) {
-    const remaining = 100 - percentages.reduce(
-      (sum, item) => sum + item.value,
-      0
-    );
-
-    const order = percentages
-      .map((item, index) => ({
-        index,
-        remainder: item.remainder
-      }))
+    let remaining = 100 - percentages.reduce((sum, item) => sum + item.value, 0);
+    const order = percentages.map((item, index) => ({ index, remainder: item.remainder }))
       .sort((a, b) => b.remainder - a.remainder);
-
-    for (let i = 0; i < remaining; i++) {
-      percentages[order[i].index].value += 1;
-    }
+    for (let i = 0; i < remaining; i++) percentages[order[i].index].value += 1;
   }
 
-  el.innerHTML = counts.map((group, index) => {
-    const percent = percentages[index].value;
-
-    const barPercent = total
-      ? (group.count / total) * 100
-      : 0;
-
-    return `
-      <article class="wo-distribution-card">
-
-        <div class="wo-progress-top">
-          <b>${esc(group.name)}</b>
-          <span class="wo-progress-pct">${percent}%</span>
-        </div>
-
-        <div class="wo-progress-track">
-          <div
-            class="wo-distribution-fill ${group.color}"
-            style="width:${barPercent}%"
-          ></div>
-        </div>
-
-        <div class="wo-progress-meta">
-          <span class="wo-distribution-count">
-            ${group.count} WO
-          </span>
-        </div>
-
-      </article>
-    `;
-  }).join('');
-
-  if (total === 0) {
-    el.insertAdjacentHTML('beforeend', `
-      <div class="wo-progress-meta" style="grid-column:1/-1">
-        Belum ada Work Order yang dialokasikan ke Group A, B, atau C.
-      </div>
-    `);
-  }
+  counts.forEach((group, index) => {
+    const code = group.name.slice(-1);
+    const pct = total ? percentages[index].value : 0;
+    const pctEl = document.getElementById(`woGroupPct${code}`);
+    const barEl = document.getElementById(`woGroupBar${code}`);
+    const countEl = document.getElementById(`woGroupCount${code}`);
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (barEl) barEl.style.width = `${total ? (group.count / total) * 100 : 0}%`;
+    if (countEl) countEl.textContent = `${group.count} WO`;
+  });
 }
 
 function renderRows() {
