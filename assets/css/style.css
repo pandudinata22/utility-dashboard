@@ -93,3 +93,55 @@
 /* Project PIC distribution */
 .pm-distribution{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.pm-distribution-card{border:1px solid #e7ecf3;border-top:4px solid #64748b;border-radius:12px;padding:13px;background:#fff;min-width:0}.pm-distribution-card.group-a{border-top-color:#4385e8}.pm-distribution-card.group-b{border-top-color:#10b981}.pm-distribution-card.group-c{border-top-color:#f59e0b}.pm-distribution-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.pm-distribution-top b{font-size:11px}.pm-distribution-top span{font-size:8px;color:#64748b;background:#f1f5f9;border-radius:20px;padding:4px 7px}.pm-distribution-members{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}.pm-distribution-members span{font-size:8px;color:#475569;background:#f8fafc;border:1px solid #e8edf4;border-radius:20px;padding:4px 7px}.pm-distribution-members small{font-size:8px;color:#94a3b8}.pm-pic-group-hint{font-size:8px;color:#64748b;font-weight:500}.pm-detail-pic{display:flex;flex-direction:column;gap:4px;color:#64748b;font-size:8px;font-weight:700}.pm-detail-pic select{min-width:160px}.pm-detail-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:700px){.pm-distribution{grid-template-columns:1fr}.pm-detail-stats{grid-template-columns:1fr}.pm-detail-pic{width:100%}.pm-detail-pic select{width:100%}}
+
+
+/* Project Management - PIC / Work Group and project distribution percentage */
+.pm-distribution{display:block}
+.pm-distribution-block{margin-bottom:14px}
+.pm-distribution-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pm-distribution-card{border:1px solid #e7ecf3;border-top:4px solid #64748b;border-radius:14px;padding:16px 17px;background:#fff;min-width:0}
+.pm-distribution-card.group-a{border-top-color:#4385e8}
+.pm-distribution-card.group-b{border-top-color:#10b981}
+.pm-distribution-card.group-c{border-top-color:#f59e0b}
+.pm-distribution-top{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.pm-distribution-top b{font-size:14px;color:#263449}
+.pm-distribution-leader{margin-top:7px;color:#64748b;font-size:11px;font-weight:750}
+.pm-distribution-members{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.pm-distribution-members span{font-size:11px;color:#64748b;background:transparent;border:0;border-radius:0;padding:0}
+.pm-distribution-members span:not(:last-child)::after{content:',';margin-right:2px}
+.pm-group-progress-block{margin-top:14px}
+.pm-group-progress-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pm-group-progress-card{padding:17px 18px;border:1px solid #e7ecf3;border-radius:14px;background:#fff;min-width:0}
+.pm-group-progress-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pm-group-progress-head b{font-size:13px;color:#334155}
+.pm-group-progress-head strong{font-size:27px;line-height:1;color:#172033;letter-spacing:-.04em}
+.pm-group-progress-track{height:12px;margin:16px 0 9px;border-radius:99px;background:#edf0f4;overflow:hidden}
+.pm-group-progress-track i{display:block;height:100%;border-radius:99px;transition:width .25s ease}
+.pm-group-progress-card.group-a .pm-group-progress-track i{background:#4385e8}
+.pm-group-progress-card.group-b .pm-group-progress-track i{background:#10b981}
+.pm-group-progress-card.group-c .pm-group-progress-track i{background:#f59e0b}
+.pm-group-progress-card small{font-size:11px;color:#8491a3}
+@media(max-width:700px){.pm-distribution-grid,.pm-group-progress-grid{grid-template-columns:1fr}}
+
+
+/* v5: percentage and project count are integrated into each PIC group card */
+.pm-distribution-block{margin:0}
+.pm-distribution-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.pm-distribution-card{display:flex;flex-direction:column;min-height:0;padding:18px 18px 15px;border:1px solid #e7ecf3;border-top:4px solid #64748b;border-radius:15px;background:#fff}
+.pm-distribution-card.group-a{border-top-color:#4385e8}
+.pm-distribution-card.group-b{border-top-color:#10b981}
+.pm-distribution-card.group-c{border-top-color:#f59e0b}
+.pm-distribution-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pm-distribution-card-head b{font-size:15px;color:#263449}
+.pm-distribution-percent{font-size:29px;line-height:1;font-weight:800;letter-spacing:-.04em;color:#172033}
+.pm-distribution-leader{margin-top:8px;color:#64748b;font-size:12px;font-weight:750}
+.pm-distribution-members{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;min-height:20px}
+.pm-distribution-members span{font-size:12px;color:#64748b;background:none;border:0;padding:0}
+.pm-distribution-members span:not(:last-child)::after{content:',';margin-right:2px}
+.pm-distribution-track{height:12px;margin:17px 0 8px;border-radius:99px;background:#edf0f4;overflow:hidden}
+.pm-distribution-track i{display:block;height:100%;border-radius:99px;transition:width .25s ease}
+.pm-distribution-card.group-a .pm-distribution-track i{background:#4385e8}
+.pm-distribution-card.group-b .pm-distribution-track i{background:#10b981}
+.pm-distribution-card.group-c .pm-distribution-track i{background:#f59e0b}
+.pm-distribution-count{font-size:11px;color:#8491a3}
+@media(max-width:700px){.pm-distribution-grid{grid-template-columns:1fr}}
