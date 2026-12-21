@@ -539,18 +539,6 @@ function ensureLayout(root) {
       </section>
 
       <section class="wo-panel">
-        <h3 class="wo-section-title">Group Work Progress</h3>
-        <p class="wo-section-subtitle">
-          Persentase WO CLOSED dibanding total WO masing-masing group.
-          OUT OF SCOPE dan ALL tidak dihitung.
-        </p>
-
-        <div class="wo-progress-grid" id="woProgress">
-          <div class="wo-muted">Memuat progres group...</div>
-        </div>
-      </section>
-
-      <section class="wo-panel">
 
         <div class="wo-toolbar">
           <input
