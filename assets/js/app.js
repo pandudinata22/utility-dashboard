@@ -17,7 +17,13 @@ import { refreshUtilityMaps } from './modules/utility-maps.js';
 import { refreshChemicalStock } from './modules/chemical-stock.js';
 import { refreshWorkOrder } from './modules/work-order.js';
 import { refreshProjectManagement } from './modules/project-management.js';
-import { refresh_pm } from './modules/preventive-maintenance/index.js';
+import { refresh_pm_dashboard } from './modules/preventive-maintenance/pm_dashboard.js';
+import { refresh_pm_task } from './modules/preventive-maintenance/pm_task.js';
+import { refresh_pm_schedule } from './modules/preventive-maintenance/pm_schedule.js';
+import { refresh_pm_execution } from './modules/preventive-maintenance/pm_execution.js';
+import { refresh_pm_history } from './modules/preventive-maintenance/pm_history.js';
+import { refresh_pm_analytics } from './modules/preventive-maintenance/pm_analytics.js';
+import { refresh_pm_notifications } from './modules/preventive-maintenance/pm_notifications.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -42,7 +48,13 @@ const refreshers = {
   'chemical-stock': refreshChemicalStock,
   'work-order': refreshWorkOrder,
   'project-management': refreshProjectManagement,
-  'preventive-maintenance': refresh_pm
+  'pm-dashboard': refresh_pm_dashboard,
+  'pm-task': refresh_pm_task,
+  'pm-schedule': refresh_pm_schedule,
+  'pm-execution': refresh_pm_execution,
+  'pm-history': refresh_pm_history,
+  'pm-analytics': refresh_pm_analytics,
+  'pm-notifications': refresh_pm_notifications
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -66,6 +78,7 @@ function refreshCurrentPage() {
 }
 function navigate(key) {
   currentPage = key;
+  if (key.startsWith('pm-')) location.hash = key;
   if (key === 'overview') pageView.innerHTML = overviewHTML;
 
   const isWorkOrder = key === 'work-order';
@@ -76,7 +89,7 @@ function navigate(key) {
   // Filter periode hanya digunakan pada halaman monitoring dan overview.
   const periodFilter = document.querySelector('.filter-bar');
   if (periodFilter) {
-    const hidePeriod = ['master_batas', 'utility_maps', 'work-order', 'project-management', 'preventive-maintenance'].includes(key);
+    const hidePeriod = ['master_batas', 'utility_maps', 'work-order', 'project-management', 'pm-dashboard', 'pm-task', 'pm-schedule', 'pm-execution', 'pm-history', 'pm-analytics'].includes(key);
     periodFilter.style.display = hidePeriod ? 'none' : '';
     periodFilter.hidden = hidePeriod;
   }
@@ -84,6 +97,8 @@ function navigate(key) {
   refreshCurrentPage();
 }
 getPeriod = initDateFilter(refreshCurrentPage);
+window.addEventListener('pm:navigate', e => { location.hash = e.detail; navigate(e.detail); });
+window.addEventListener('pm:refresh', () => refreshCurrentPage());
 initNavigation({ onNavigate: navigate });
 document.getElementById('refreshButton').addEventListener('click', refreshCurrentPage);
 refreshOverview(getPeriod);
