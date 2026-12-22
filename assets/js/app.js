@@ -17,6 +17,12 @@ import { refreshUtilityMaps } from './modules/utility-maps.js';
 import { refreshChemicalStock } from './modules/chemical-stock.js';
 import { refreshWorkOrder } from './modules/work-order.js';
 import { refreshProjectManagement } from './modules/project-management.js';
+import { refresh_pm_dashboard } from './modules/preventive-maintenance/pm_dashboard.js';
+import { refresh_pm_task } from './modules/preventive-maintenance/pm_task.js';
+import { refresh_pm_schedule } from './modules/preventive-maintenance/pm_schedule.js';
+import { refresh_pm_execution } from './modules/preventive-maintenance/pm_execution.js';
+import { refresh_pm_history } from './modules/preventive-maintenance/pm_history.js';
+import { refresh_pm_analytics } from './modules/preventive-maintenance/pm_analytics.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -40,7 +46,13 @@ const refreshers = {
   utility_maps: refreshUtilityMaps,
   'chemical-stock': refreshChemicalStock,
   'work-order': refreshWorkOrder,
-  'project-management': refreshProjectManagement
+  'project-management': refreshProjectManagement,
+  'pm-dashboard': refresh_pm_dashboard,
+  'pm-task': refresh_pm_task,
+  'pm-schedule': refresh_pm_schedule,
+  'pm-execution': refresh_pm_execution,
+  'pm-history': refresh_pm_history,
+  'pm-analytics': refresh_pm_analytics
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -74,7 +86,7 @@ function navigate(key) {
   // Filter periode hanya digunakan pada halaman monitoring dan overview.
   const periodFilter = document.querySelector('.filter-bar');
   if (periodFilter) {
-    const hidePeriod = ['master_batas', 'utility_maps', 'work-order', 'project-management'].includes(key);
+    const hidePeriod = ['master_batas', 'utility_maps', 'work-order', 'project-management', 'pm-dashboard', 'pm-task', 'pm-schedule', 'pm-execution', 'pm-history', 'pm-analytics'].includes(key);
     periodFilter.style.display = hidePeriod ? 'none' : '';
     periodFilter.hidden = hidePeriod;
   }
