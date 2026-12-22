@@ -52,6 +52,8 @@ const esc = value =>
   }[ch]));
 
 let records = [];
+let currentPage = 1;
+const PAGE_SIZE = 10;
 
 function ensureLayout(root) {
   if (root.dataset.ready) return;
@@ -461,6 +463,15 @@ function ensureLayout(root) {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
+
+      .wo-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #edf0f4}
+      .wo-pagination-info{font-size:12px;color:#7b8798}
+      .wo-pagination-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .wo-page-btn{min-width:34px;height:34px;padding:0 10px;border:1px solid #dce2ec;border-radius:8px;background:#fff;color:#344054;font-weight:650;cursor:pointer}
+      .wo-page-btn:hover:not(:disabled){border-color:#514fe5;color:#514fe5}
+      .wo-page-btn.active{background:#514fe5;border-color:#514fe5;color:#fff}
+      .wo-page-btn:disabled{opacity:.4;cursor:not-allowed}
+      @media(max-width:560px){.wo-pagination{align-items:flex-start}.wo-pagination-pages{gap:4px}.wo-page-btn{min-width:30px;height:32px;padding:0 8px}}
     </style>
 
     <div class="wo-wrap">
@@ -593,6 +604,7 @@ function ensureLayout(root) {
             </tbody>
           </table>
         </div>
+        <div id="woPagination" class="wo-pagination"></div>
 
       </section>
     </div>
@@ -609,17 +621,17 @@ function ensureLayout(root) {
 
   root.querySelector('#woSearch').addEventListener(
     'input',
-    renderRows
+    () => { currentPage = 1; renderRows(); }
   );
 
   root.querySelector('#woFilter').addEventListener(
     'change',
-    renderRows
+    () => { currentPage = 1; renderRows(); }
   );
 
   root.querySelector('#woGroupFilter').addEventListener(
     'change',
-    renderRows
+    () => { currentPage = 1; renderRows(); }
   );
 
   root.addEventListener('change', event => {
@@ -629,6 +641,16 @@ function ensureLayout(root) {
   });
 
   root.addEventListener('click', async event => {
+    const pageButton = event.target.closest('[data-wo-page]');
+    if (pageButton) {
+      const requestedPage = Number(pageButton.dataset.woPage);
+      if (Number.isInteger(requestedPage) && requestedPage > 0) {
+        currentPage = requestedPage;
+        renderRows();
+      }
+      return;
+    }
+
     const btn = event.target.closest('[data-save-wo]');
     if (!btn) return;
 
@@ -734,54 +756,6 @@ function showMessage(message, error = false) {
     : '';
 }
 
-function renderProgress() {
-  const el = document.getElementById('woProgress');
-  if (!el) return;
-
-  el.innerHTML = GROUP_INFO
-    .filter(g => g.name !== 'ALL')
-    .map(group => {
-
-      const groupRows = records.filter(r =>
-        r.assigned_group === group.name &&
-        r.status !== 'OUT OF SCOPE'
-      );
-
-      const total = groupRows.length;
-
-      const closed = groupRows.filter(r =>
-        r.status === 'CLOSED'
-      ).length;
-
-      const percent = total
-        ? Math.round((closed / total) * 100)
-        : 0;
-
-      return `
-        <article class="wo-progress-card">
-
-          <div class="wo-progress-top">
-            <b>${esc(group.name)}</b>
-            <span class="wo-progress-pct">${percent}%</span>
-          </div>
-
-          <div class="wo-progress-track">
-            <div
-              class="wo-progress-fill ${group.color}"
-              style="width:${percent}%"
-            ></div>
-          </div>
-
-          <div class="wo-progress-meta">
-            ${closed} dari ${total} pekerjaan selesai
-          </div>
-
-        </article>
-      `;
-    })
-    .join('');
-}
-
 function renderDistribution() {
   const groups = GROUP_INFO.filter(g => g.name !== 'ALL');
   const counts = groups.map(group => ({
@@ -817,6 +791,7 @@ function renderDistribution() {
 
 function renderRows() {
   const body = document.getElementById('woRows');
+  const pagination = document.getElementById('woPagination');
   if (!body) return;
 
   const term = (
@@ -830,155 +805,96 @@ function renderRows() {
     document.getElementById('woGroupFilter')?.value || 'ALL';
 
   const rows = records.filter(r => {
-
     const matchStatus =
-      statusFilter === '__ALL__' ||
-      r.status === statusFilter;
-
+      statusFilter === '__ALL__' || r.status === statusFilter;
     const matchGroup =
-      groupFilter === 'ALL' ||
-      r.assigned_group === groupFilter;
-
+      groupFilter === 'ALL' || r.assigned_group === groupFilter;
     const matchSearch = [
       r.requester_wo_number,
       r.requester_name,
       r.requester_department,
+      r.requester_phone,
       r.location,
       r.issue_category,
       r.issue_detail,
       r.assigned_group
-    ].some(value =>
-      String(value || '').toLowerCase().includes(term)
-    );
+    ].some(value => String(value || '').toLowerCase().includes(term));
 
     return matchStatus && matchGroup && matchSearch;
   });
 
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  currentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const pageRows = rows.slice(startIndex, startIndex + PAGE_SIZE);
+
   if (!rows.length) {
     body.innerHTML = `
       <tr>
-        <td colspan="9" class="wo-empty">
-          Tidak ada Work Order yang sesuai.
-        </td>
+        <td colspan="9" class="wo-empty">Tidak ada Work Order yang sesuai.</td>
       </tr>
     `;
-    return;
+  } else {
+    body.innerHTML = pageRows.map(r => `
+      <tr>
+        <td><b>${esc(r.requester_wo_number)}</b></td>
+        <td>
+          ${esc(r.requester_name)}<br>
+          <span class="wo-muted">${esc(r.requester_department)}</span><br>
+          <span style="font-size:11px;display:inline-block;margin-top:5px;">
+            ☎ ${r.requester_phone
+              ? `<a href="https://wa.me/${esc(r.requester_phone.replace(/\D/g, '').replace(/^0/, '62'))}" target="_blank" rel="noopener" style="color:#16a34a;text-decoration:none;font-weight:600;">${esc(r.requester_phone)}</a>`
+              : '<span class="wo-muted">Nomor tidak tersedia</span>'}
+          </span>
+        </td>
+        <td>
+          ${esc(r.location)}<br>
+          <span class="wo-pill">${esc(r.issue_category)}</span>
+        </td>
+        <td class="wo-detail">
+          ${esc(r.issue_detail)}
+          ${r.additional_notes ? `<br><span class="wo-muted">${esc(r.additional_notes)}</span>` : ''}
+        </td>
+        <td>${r.created_at ? new Date(r.created_at).toLocaleDateString('id-ID') : '—'}</td>
+        <td>
+          <select class="wo-group-select" data-group required>
+            <option value="" ${!r.assigned_group ? 'selected' : ''} disabled>Pilih PIC</option>
+            ${GROUPS.map(g => `<option value="${esc(g)}" ${r.assigned_group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+          </select>
+        </td>
+        <td>
+          <select class="wo-status-select" data-status>
+            ${STATUS.map(status => `<option value="${esc(status)}" ${r.status === status ? 'selected' : ''}>${esc(status)}</option>`).join('')}
+          </select>
+        </td>
+        <td><textarea class="wo-notes" data-notes placeholder="Catatan pengerjaan...">${esc(r.work_notes || '')}</textarea></td>
+        <td><button class="wo-btn" data-save-wo="${esc(r.id)}">Simpan</button></td>
+      </tr>
+    `).join('');
   }
 
-  body.innerHTML = rows.map(r => `
-    <tr>
+  body.querySelectorAll('[data-status]').forEach(applyStatusColor);
 
-      <td>
-        <b>${esc(r.requester_wo_number)}</b>
-      </td>
-
-<td>
-  ${esc(r.requester_name)}
-  <br>
-  <span class="wo-muted">
-    ${esc(r.requester_department)}
-  </span>
-  <br>
-  <span style="font-size:11px; display:inline-block; margin-top:5px;">
-    ☎ ${
-      r.requester_phone
-        ? `<a href="https://wa.me/${esc(r.requester_phone.replace(/\D/g, '').replace(/^0/, '62'))}"
-             target="_blank"
-             rel="noopener"
-             style="color:#16a34a; text-decoration:none; font-weight:600;">
-             ${esc(r.requester_phone)}
-           </a>`
-        : '<span class="wo-muted">Nomor tidak tersedia</span>'
+  if (pagination) {
+    if (!rows.length) {
+      pagination.innerHTML = '';
+    } else {
+      const from = startIndex + 1;
+      const to = Math.min(startIndex + PAGE_SIZE, rows.length);
+      const pageButtons = Array.from({ length: totalPages }, (_, index) => {
+        const page = index + 1;
+        return `<button type="button" class="wo-page-btn ${page === currentPage ? 'active' : ''}" data-wo-page="${page}" ${page === currentPage ? 'aria-current="page"' : ''}>${page}</button>`;
+      }).join('');
+      pagination.innerHTML = `
+        <span class="wo-pagination-info">Menampilkan ${from}–${to} dari ${rows.length} WO</span>
+        <div class="wo-pagination-pages">
+          <button type="button" class="wo-page-btn" data-wo-page="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''}>‹</button>
+          ${pageButtons}
+          <button type="button" class="wo-page-btn" data-wo-page="${currentPage + 1}" ${currentPage === totalPages ? 'disabled' : ''}>›</button>
+        </div>
+      `;
     }
-  </span>
-</td>
-
-      <td>
-        ${esc(r.location)}
-        <br>
-        <span class="wo-pill">
-          ${esc(r.issue_category)}
-        </span>
-      </td>
-
-      <td class="wo-detail">
-        ${esc(r.issue_detail)}
-        ${
-          r.additional_notes
-            ? `<br><span class="wo-muted">${esc(r.additional_notes)}</span>`
-            : ''
-        }
-      </td>
-
-      <td>
-        ${
-          r.created_at
-            ? new Date(r.created_at).toLocaleDateString('id-ID')
-            : '—'
-        }
-      </td>
-
-      <td>
-        <select
-          class="wo-group-select"
-          data-group
-          required
-        >
-          <option
-            value=""
-            ${!r.assigned_group ? 'selected' : ''}
-            disabled
-          >
-            Pilih PIC
-          </option>
-
-          ${GROUPS.map(g => `
-            <option
-              value="${esc(g)}"
-              ${r.assigned_group === g ? 'selected' : ''}
-            >
-              ${esc(g)}
-            </option>
-          `).join('')}
-        </select>
-      </td>
-
-      <td>
-        <select class="wo-status-select" data-status>
-          ${STATUS.map(s => `
-            <option
-              value="${esc(s)}"
-              ${r.status === s ? 'selected' : ''}
-            >
-              ${esc(s)}
-            </option>
-          `).join('')}
-        </select>
-      </td>
-
-      <td>
-        <textarea
-          class="wo-notes"
-          data-notes
-          placeholder="Catatan pengerjaan..."
-        >${esc(r.work_notes || '')}</textarea>
-      </td>
-
-      <td>
-        <button
-          class="wo-btn"
-          data-save-wo="${esc(r.id)}"
-        >
-          Simpan
-        </button>
-      </td>
-
-    </tr>
-  `).join('');
-
-  body.querySelectorAll('[data-status]').forEach(
-    applyStatusColor
-  );
+  }
 }
 
 export async function refreshWorkOrder() {
@@ -1025,14 +941,12 @@ export async function refreshWorkOrder() {
     document.getElementById('woOut').textContent =
       records.filter(r => r.status === 'OUT OF SCOPE').length;
 
-    renderProgress();
     renderDistribution();
     renderRows();
 
   } catch (error) {
     records = [];
 
-    renderProgress();
     renderDistribution();
     renderRows();
 
