@@ -1,8 +1,9 @@
 import { getClient } from '../../services/supabase-client.js';
-export const S = { equipment: [], tasks: [], executions: [], schedule: [], notifications: [], rh: [] };
+export const S = { equipment: [], tasks: [], executions: [], schedule: [], notifications: [], rh: [], rhRates: {} };
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const fmt = v => v ? new Date(v+'T00:00:00').toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '—';
 export const fmtNum = v => v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('id-ID',{maximumFractionDigits:1});
+export const cleanMeta = v => { const t=String(v??'').trim(); return !t || /<\s*(?:Merged)?Cell\b|MergedCell|^None$/i.test(t) ? '' : t; };
 export const db = () => getClient();
 export const statusClass = s => ({NORMAL:'normal',UPCOMING:'upcoming',DUE:'due',OVERDUE:'overdue',COMPLETED:'completed',DATA_UNAVAILABLE:'unavailable',INACTIVE:'inactive'}[String(s||'').toUpperCase()] || 'unknown');
 export const statusLabel = s => ({NORMAL:'Normal',UPCOMING:'Upcoming',DUE:'Due',OVERDUE:'Overdue',COMPLETED:'Completed',DATA_UNAVAILABLE:'Data Unavailable',INACTIVE:'Inactive'}[String(s||'').toUpperCase()] || s || '—');
@@ -19,6 +20,31 @@ export function rh(equipment){
  const item=S.rh.find(x=>x.equipment_id===equipment.id);
  return item?{value:item.current_rh,at:item.rh_recorded_at,valid:item.rh_is_valid}:null;
 }
+async function loadRhRates(c){
+ const rates={};
+ const rhEquipment=S.equipment.filter(e=>e.schedule_type==='RUNNING_HOUR' || e.rh_source_table);
+ await Promise.all(rhEquipment.map(async e=>{
+  const tableName=e.rh_source_table, valueCol=e.rh_source_column, timeCol=e.rh_timestamp_column, unitCol=e.rh_unit_column;
+  if(!tableName||!valueCol||!timeCol) return;
+  try{
+   let q=c.from(tableName).select(`${valueCol},${timeCol}${unitCol?','+unitCol:''}`).not(valueCol,'is',null).not(timeCol,'is',null).order(timeCol,{ascending:false}).limit(30);
+   if(unitCol&&e.rh_unit_value) q=q.eq(unitCol,e.rh_unit_value);
+   const {data,error}=await q; if(error||!data||data.length<2) return;
+   const points=data.map(r=>({rh:Number(r[valueCol]),at:new Date(r[timeCol]).getTime()})).filter(x=>Number.isFinite(x.rh)&&x.rh>0&&Number.isFinite(x.at)).sort((a,b)=>a.at-b.at);
+   const daily=[];
+   for(let i=1;i<points.length;i++){const dh=points[i].rh-points[i-1].rh, days=(points[i].at-points[i-1].at)/86400000;if(dh>0&&days>0.03) daily.push(dh/days);}
+   if(daily.length){daily.sort((a,b)=>a-b);rates[e.id]=daily[Math.floor(daily.length/2)];}
+  }catch(_){ /* Estimasi disembunyikan bila sumber historis tidak tersedia. */ }
+ }));
+ S.rhRates=rates;
+}
+export function estimateRhDate(row){
+ const rate=S.rhRates[row.equipment_id], current=Number(row.current_rh), due=Number(row.due_rh);
+ if(!row.rh_is_valid||!Number.isFinite(rate)||rate<=0||!Number.isFinite(current)||!Number.isFinite(due)||due<=current||!row.rh_recorded_at) return null;
+ const days=(due-current)/rate; if(!Number.isFinite(days)||days>730) return null;
+ const d=new Date(row.rh_recorded_at); d.setDate(d.getDate()+Math.ceil(days));
+ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
 export async function load(){
  const c=db();
  const requests=await Promise.all([
@@ -33,6 +59,7 @@ export async function load(){
  // Keep task/equipment relation available without relying on an assumed FK alias.
  const eq=new Map(S.equipment.map(x=>[x.id,x])); S.tasks=S.tasks.map(t=>({...t,pm_equipment:eq.get(t.equipment_id)||null}));
  S.rh=[...new Map(S.schedule.filter(x=>x.schedule_type==='RUNNING_HOUR'&&x.current_rh!=null).map(x=>[x.equipment_id,{equipment_id:x.equipment_id,equipment_name:x.equipment_name,equipment_code:x.equipment_code,current_rh:x.current_rh,rh_recorded_at:x.rh_recorded_at,rh_is_valid:x.rh_is_valid}])).values()];
+ await loadRhRates(c);
 }
 export function page(root,title,desc,body){
  const tabs=[['pm-dashboard','Dashboard'],['pm-schedule','Schedule'],['pm-execution','Execution'],['pm-history','History'],['pm-analytics','Analytics'],['pm-task','Task Management'],['pm-notifications','Notification Center']];
@@ -41,5 +68,5 @@ export function page(root,title,desc,body){
  root.querySelectorAll('[data-pm-page]').forEach(b=>b.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('pm:navigate',{detail:b.dataset.pmPage}))));
 }
 export function badge(s){return `<span class="pmx-status ${statusClass(s)}">${statusLabel(s)}</span>`;}
-export function table(rows=S.schedule,limit=12){return `<div class="pmx-table-wrap"><table><thead><tr><th>Equipment</th><th>Task</th><th>Type</th><th>Frequency</th><th>Due</th><th>Current RH</th><th>PIC</th><th>Status</th></tr></thead><tbody>${rows.slice(0,limit).map(x=>`<tr><td><b>${esc(x.equipment_name)}</b><small>${esc([x.building,x.area].filter(Boolean).join(' · '))}</small></td><td><b>${esc(x.task_title)}</b><small>${esc(x.sub_equipment||'')}</small></td><td>${esc(x.schedule_type==='RUNNING_HOUR'?'Running Hour':'Calendar')}</td><td>${esc(x.frequency_original|| (x.interval_hours?x.interval_hours+' H':x.interval_weeks?x.interval_weeks+' minggu':'—'))}</td><td>${x.schedule_type==='RUNNING_HOUR'?fmtNum(x.due_rh)+' H':fmt(x.due_date)}</td><td>${x.current_rh==null?'—':fmtNum(x.current_rh)+' H'}</td><td>${esc(x.pic_group||'—')}</td><td>${badge(x.status)}</td></tr>`).join('')||`<tr><td colspan="8" class="pmx-empty">Tidak ada jadwal pada filter ini.</td></tr>`}</tbody></table></div>`;}
+export function table(rows=S.schedule,limit=12){return `<div class="pmx-table-wrap"><table><thead><tr><th>Equipment</th><th>Task</th><th>Type</th><th>Frequency</th><th>Due</th><th>Current RH</th><th>PIC</th><th>Status</th></tr></thead><tbody>${rows.slice(0,limit).map(x=>`<tr><td><b>${esc(x.equipment_name)}</b><small>${esc([cleanMeta(x.building),cleanMeta(x.area)].filter(Boolean).join(' · '))}</small></td><td><b>${esc(x.task_title)}</b><small>${esc(x.sub_equipment||'')}</small></td><td>${esc(x.schedule_type==='RUNNING_HOUR'?'Running Hour':'Calendar')}</td><td>${esc(x.frequency_original|| (x.interval_hours?x.interval_hours+' H':x.interval_weeks?x.interval_weeks+' minggu':'—'))}</td><td>${x.schedule_type==='RUNNING_HOUR'?fmtNum(x.due_rh)+' H · '+(estimateRhDate(x)?'Est. '+fmt(estimateRhDate(x)):'Estimasi —'):fmt(x.due_date)}</td><td>${x.current_rh==null?'—':fmtNum(x.current_rh)+' H'}</td><td>${esc(x.pic_group||'—')}</td><td>${badge(x.status)}</td></tr>`).join('')||`<tr><td colspan="8" class="pmx-empty">Tidak ada jadwal pada filter ini.</td></tr>`}</tbody></table></div>`;}
 export async function mount(fn){const root=document.getElementById('pageView');root.innerHTML='<div class="pmx-loading">Memuat data Preventive Maintenance…</div>';try{await load();fn(root)}catch(e){root.innerHTML=`<div class="pmx-error"><b>Data PM belum dapat dimuat</b><p>${esc(e.message)}</p><small>Pastikan view v_pm_schedule_status dan v_pm_notification_center tersedia serta akses Supabase aktif.</small></div>`;}}

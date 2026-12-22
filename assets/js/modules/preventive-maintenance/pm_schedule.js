@@ -1,13 +1,88 @@
-import {mount,S,page,table,esc,fmt,badge} from './pm_config.js';
-export async function refresh_pm_schedule(){await mount(root=>{
- page(root,'PM Schedule','Kalender jadwal, daftar pekerjaan, dan status setiap occurrence.',`
- <section class="pmx-panel"><div class="pmx-panel-head pmx-schedule-head"><div><h3>Schedule Calendar</h3><p>Tanggal calendar sesuai due date. Running Hour ditampilkan sebagai estimasi dan tidak dianggap tanggal pasti.</p></div><div class="pmx-calendar-controls"><button id="pmPrev">‹</button><b id="pmMonthLabel"></b><button id="pmNext">›</button><button id="pmToday">Hari ini</button></div></div>
- <div class="pmx-calendar-legend"><span><i class="normal"></i>Normal</span><span><i class="upcoming"></i>Upcoming</span><span><i class="due"></i>Due</span><span><i class="overdue"></i>Overdue</span><span><i class="completed"></i>Completed</span><span><i class="unavailable"></i>Data Unavailable</span></div>
- <div class="pmx-calendar" id="pmCalendar"></div><div class="pmx-day-detail" id="pmDayDetail"><b>Pilih tanggal untuk melihat detail jadwal.</b></div></section>
- <section class="pmx-panel"><div class="pmx-panel-head"><div><h3>Schedule List</h3><p>Filter occurrence berdasarkan equipment dan status.</p></div></div><div class="pmx-filterline"><input id="pmSearch" placeholder="Cari equipment atau task…"><select id="pmStatus"><option value="">Semua status</option>${['NORMAL','UPCOMING','DUE','OVERDUE','COMPLETED','DATA_UNAVAILABLE','INACTIVE'].map(x=>`<option value="${x}">${x.replaceAll('_',' ')}</option>`).join('')}</select><select id="pmType"><option value="">Semua tipe</option><option value="CALENDAR">Calendar</option><option value="RUNNING_HOUR">Running Hour</option></select></div><div id="pmScheduleTable">${table(S.schedule,1000)}</div></section>`);
- let cursor=new Date();cursor.setDate(1);const calendar=root.querySelector('#pmCalendar'),label=root.querySelector('#pmMonthLabel'),detail=root.querySelector('#pmDayDetail');
- const render=()=>{const y=cursor.getFullYear(),m=cursor.getMonth(),first=new Date(y,m,1),start=new Date(y,m,1-first.getDay()),days=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];label.textContent=cursor.toLocaleDateString('id-ID',{month:'long',year:'numeric'});let html=days.map(d=>`<div class="pmx-cal-weekday">${d}</div>`).join('');for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);const iso=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const items=S.schedule.filter(x=>x.schedule_type==='CALENDAR'&&x.due_date===iso);const today=iso===new Date().toISOString().slice(0,10);html+=`<button class="pmx-cal-day ${d.getMonth()!==m?'muted':''} ${today?'today':''}" data-date="${iso}"><span>${d.getDate()}</span>${items.slice(0,3).map(x=>`<i class="${String(x.status).toLowerCase().replaceAll('_','-')}"></i>`).join('')}${items.length>3?`<small>+${items.length-3}</small>`:''}</button>`;}calendar.innerHTML=html;calendar.querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{const rows=S.schedule.filter(x=>x.schedule_type==='CALENDAR'&&x.due_date===b.dataset.date);detail.innerHTML=`<b>${fmt(b.dataset.date)} · ${rows.length} jadwal</b>${rows.length?table(rows,100):'<p class="pmx-empty">Tidak ada jadwal Calendar pada tanggal ini.</p>'}`;});};
- root.querySelector('#pmPrev').onclick=()=>{cursor.setMonth(cursor.getMonth()-1);render()};root.querySelector('#pmNext').onclick=()=>{cursor.setMonth(cursor.getMonth()+1);render()};root.querySelector('#pmToday').onclick=()=>{cursor=new Date();cursor.setDate(1);render()};render();
- const filter=()=>{const q=root.querySelector('#pmSearch').value.toLowerCase(),st=root.querySelector('#pmStatus').value,tp=root.querySelector('#pmType').value;const rows=S.schedule.filter(x=>(!q||`${x.equipment_name} ${x.task_title} ${x.sub_equipment||''}`.toLowerCase().includes(q))&&(!st||x.status===st)&&(!tp||x.schedule_type===tp));root.querySelector('#pmScheduleTable').innerHTML=table(rows,1000)};
- ['pmSearch','pmStatus','pmType'].forEach(id=>root.querySelector('#'+id).addEventListener(id==='pmSearch'?'input':'change',filter));
- });}
+import {mount,S,page,table,esc,fmt,fmtNum,badge,estimateRhDate,cleanMeta} from './pm_config.js';
+
+export async function refresh_pm_schedule(){
+ await mount(root=>{
+  const categories=[...new Set(S.equipment.map(e=>e.category).filter(Boolean))].sort();
+  const equipment=[...S.equipment].sort((a,b)=>a.equipment_name.localeCompare(b.equipment_name));
+  page(root,'PM Schedule','Kalender seluruh jadwal PM, termasuk estimasi tanggal Running Hour berdasarkan tren pemakaian aktual.',`
+   <section class="pmx-panel pmx-schedule-calendar-panel">
+    <div class="pmx-panel-head pmx-schedule-head">
+     <div><div class="pmx-eyebrow">PLANNING & FORECAST</div><h3>Maintenance Calendar</h3><p>Jadwal Calendar mengikuti due date. Running Hour menggunakan estimasi tanggal berdasarkan median pemakaian harian dari histori RH.</p></div>
+     <div class="pmx-calendar-controls"><button type="button" id="pmPrev" aria-label="Bulan sebelumnya">‹</button><b id="pmMonthLabel"></b><button type="button" id="pmNext" aria-label="Bulan berikutnya">›</button><button type="button" id="pmToday" class="pmx-today-btn">Hari ini</button></div>
+    </div>
+    <div class="pmx-calendar-toolbar">
+     <div class="pmx-calendar-legend"><span><i class="calendar"></i>Calendar</span><span><i class="rh-est"></i>Estimasi RH</span><span><i class="completed"></i>Completed</span><span><i class="overdue"></i>Overdue</span></div>
+     <div class="pmx-calendar-mode"><span>Mode tampilan</span><b>Bulanan</b></div>
+    </div>
+    <div class="pmx-calendar" id="pmCalendar"></div>
+    <div class="pmx-calendar-foot"><span id="pmCalendarCount"></span><span>Estimasi RH merupakan acuan perencanaan, bukan due date tetap.</span></div>
+    <div class="pmx-day-detail" id="pmDayDetail"><div class="pmx-day-empty"><b>Pilih tanggal pada kalender</b><span>Detail pekerjaan akan ditampilkan di sini.</span></div></div>
+   </section>
+   <section class="pmx-panel pmx-schedule-list-panel">
+    <div class="pmx-panel-head"><div><div class="pmx-eyebrow">OCCURRENCE REGISTER</div><h3>Schedule List</h3><p>Temukan jadwal dengan filter dan pencarian. Daftar dibatasi per halaman agar mudah dibaca.</p></div><span class="pmx-result-total" id="pmResultTotal"></span></div>
+    <div class="pmx-schedule-filters">
+     <label class="pmx-searchbox"><span>⌕</span><input id="pmSearch" placeholder="Cari equipment, task, area…"></label>
+     <select id="pmCategory"><option value="">Semua kategori</option>${categories.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>
+     <select id="pmEquipment"><option value="">Semua equipment</option>${equipment.map(x=>`<option value="${esc(x.id)}">${esc(x.equipment_name)}</option>`).join('')}</select>
+     <select id="pmType"><option value="">Semua tipe jadwal</option><option value="CALENDAR">Calendar</option><option value="RUNNING_HOUR">Running Hour</option></select>
+     <select id="pmStatus"><option value="">Semua status</option>${['OVERDUE','DUE','UPCOMING','NORMAL','COMPLETED','DATA_UNAVAILABLE','INACTIVE'].map(x=>`<option value="${x}">${x.replaceAll('_',' ')}</option>`).join('')}</select>
+     <button type="button" id="pmClearFilters" class="pmx-clear-filter">Reset filter</button>
+    </div>
+    <div class="pmx-schedule-summary" id="pmListSummary"></div>
+    <div id="pmScheduleTable"></div>
+    <div class="pmx-pagination"><span id="pmPageInfo"></span><div><button type="button" id="pmPagePrev">Sebelumnya</button><button type="button" id="pmPageNext">Berikutnya</button></div></div>
+   </section>`);
+
+  const calendar=root.querySelector('#pmCalendar'), label=root.querySelector('#pmMonthLabel'), detail=root.querySelector('#pmDayDetail');
+  let cursor=new Date(); cursor.setDate(1); let selectedDate=null; let pageNo=1; const pageSize=15;
+  const localIso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const events=()=>S.schedule.map(x=>({row:x,date:x.schedule_type==='CALENDAR'?x.due_date:estimateRhDate(x),kind:x.schedule_type==='CALENDAR'?'calendar':'rh'})).filter(x=>x.date);
+  const allEvents=events();
+  const showDay=date=>{
+   selectedDate=date;
+   const rows=allEvents.filter(e=>e.date===date).sort((a,b)=>String(a.row.status).localeCompare(String(b.row.status)));
+   detail.innerHTML=`<div class="pmx-day-detail-head"><div><b>${fmt(date)}</b><span>${rows.length} pekerjaan terjadwal / estimasi</span></div><span class="pmx-day-detail-tag">Rencana pekerjaan</span></div>${rows.length?`<div class="pmx-day-events">${rows.map(({row,kind})=>`<article class="pmx-day-event"><span class="pmx-event-mark ${kind}"></span><div class="pmx-day-event-main"><b>${esc(row.task_title)}</b><span>${esc(row.equipment_name)}${cleanMeta(row.area)?' · '+esc(cleanMeta(row.area)):''}</span><small>${kind==='rh'?'Estimasi Running Hour':'Jadwal Calendar'} · ${esc(row.frequency_original||'')}</small></div>${badge(row.status)}</article>`).join('')}</div>`:'<div class="pmx-day-empty"><b>Tidak ada pekerjaan</b><span>Tidak ada due date Calendar atau estimasi RH pada tanggal ini.</span></div>'}`;
+   calendar.querySelectorAll('[data-date]').forEach(b=>b.classList.toggle('selected',b.dataset.date===date));
+  };
+  const renderCalendar=()=>{
+   const y=cursor.getFullYear(),m=cursor.getMonth(),first=new Date(y,m,1),start=new Date(y,m,1-first.getDay());
+   label.textContent=cursor.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+   const days=['Min','Sen','Sel','Rab','Kam','Jum','Sab']; let html=days.map(d=>`<div class="pmx-cal-weekday">${d}</div>`).join('');
+   let monthCount=0;
+   for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);const iso=localIso(d);const dayEvents=allEvents.filter(e=>e.date===iso);if(d.getMonth()===m)monthCount+=dayEvents.length;
+    const visible=dayEvents.slice(0,2);
+    html+=`<button type="button" class="pmx-cal-day ${d.getMonth()!==m?'muted':''} ${iso===localIso(new Date())?'today':''} ${selectedDate===iso?'selected':''}" data-date="${iso}"><span class="pmx-cal-date">${d.getDate()}</span><span class="pmx-cal-events">${visible.map(e=>`<i class="pmx-cal-event ${e.kind} ${String(e.row.status).toLowerCase().replaceAll('_','-')}" title="${esc(e.row.equipment_name)} · ${esc(e.row.task_title)}"><em>${e.kind==='rh'?'RH':'PM'}</em> ${esc(e.row.equipment_name.replace(/^(Air Compressor|N2|Nitrogen Generator)\s*/i,'').slice(0,15))}</i>`).join('')}${dayEvents.length>2?`<small>+${dayEvents.length-2} lainnya</small>`:''}</span></button>`;
+   }
+   calendar.innerHTML=html;
+   calendar.querySelectorAll('[data-date]').forEach(b=>b.addEventListener('click',()=>showDay(b.dataset.date)));
+   root.querySelector('#pmCalendarCount').textContent=`${monthCount} jadwal / estimasi pada bulan ini`;
+   if(selectedDate) showDay(selectedDate);
+  };
+  root.querySelector('#pmPrev').onclick=()=>{cursor.setMonth(cursor.getMonth()-1);renderCalendar()};
+  root.querySelector('#pmNext').onclick=()=>{cursor.setMonth(cursor.getMonth()+1);renderCalendar()};
+  root.querySelector('#pmToday').onclick=()=>{cursor=new Date();cursor.setDate(1);showDay(localIso(new Date()));renderCalendar()};
+  renderCalendar();
+
+  const filter=()=>{
+   const q=root.querySelector('#pmSearch').value.trim().toLowerCase(),cat=root.querySelector('#pmCategory').value,eq=root.querySelector('#pmEquipment').value,tp=root.querySelector('#pmType').value,st=root.querySelector('#pmStatus').value;
+   const rows=S.schedule.filter(x=>(!q||`${x.equipment_name} ${x.task_title} ${x.sub_equipment||''} ${cleanMeta(x.area)} ${cleanMeta(x.building)}`.toLowerCase().includes(q))&&(!cat||x.category===cat)&&(!eq||x.equipment_id===eq)&&(!tp||x.schedule_type===tp)&&(!st||x.status===st));
+   rows.sort((a,b)=>{const da=a.schedule_type==='CALENDAR'?a.due_date:estimateRhDate(a),db=b.schedule_type==='CALENDAR'?b.due_date:estimateRhDate(b);return String(da||'9999').localeCompare(String(db||'9999'));});
+   const counts={OVERDUE:0,DUE:0,UPCOMING:0,NORMAL:0,COMPLETED:0,DATA_UNAVAILABLE:0,INACTIVE:0};rows.forEach(x=>counts[x.status]=(counts[x.status]||0)+1);
+   root.querySelector('#pmResultTotal').textContent=`${rows.length.toLocaleString('id-ID')} jadwal`;
+   root.querySelector('#pmListSummary').innerHTML=[['Overdue',counts.OVERDUE,'overdue'],['Due',counts.DUE,'due'],['Upcoming',counts.UPCOMING,'upcoming'],['Normal',counts.NORMAL,'normal'],['Completed',counts.COMPLETED,'completed']].map(([n,v,c])=>`<span><i class="${c}"></i><b>${v}</b>${n}</span>`).join('');
+   const pages=Math.max(1,Math.ceil(rows.length/pageSize));pageNo=Math.min(pageNo,pages);const shown=rows.slice((pageNo-1)*pageSize,pageNo*pageSize);
+   const tableRows=shown.map(x=>({...x,building:cleanMeta(x.building),area:cleanMeta(x.area),_dueDisplay:x.schedule_type==='RUNNING_HOUR'?(estimateRhDate(x)?`Est. ${fmt(estimateRhDate(x))}`:'Estimasi belum tersedia'):fmt(x.due_date)}));
+   root.querySelector('#pmScheduleTable').innerHTML=table(tableRows,pageSize).replace(/<th>Due<\/th>/,'<th>Due / Estimasi</th>').replace(/<td>(?:—|\d{1,2} [A-Za-z]{3} \d{4}|[\d.,]+ H)<\/td>/g,(m)=>m);
+   // Re-render due cells with readable estimated dates while retaining the shared table layout.
+   const trs=root.querySelectorAll('#pmScheduleTable tbody tr');
+   shown.forEach((x,i)=>{const cell=trs[i]?.children?.[4];if(cell)cell.innerHTML=x.schedule_type==='RUNNING_HOUR'?`${estimateRhDate(x)?'≈ '+fmt(estimateRhDate(x)):'<span class="pmx-muted">Belum cukup histori RH</span>'}<small>${fmtNum(x.due_rh)} H target</small>`:`${fmt(x.due_date)}<small>Due date</small>`;});
+   root.querySelector('#pmPageInfo').textContent=rows.length?`Menampilkan ${(pageNo-1)*pageSize+1}–${Math.min(pageNo*pageSize,rows.length)} dari ${rows.length} jadwal`:'Tidak ada jadwal yang sesuai filter';
+   root.querySelector('#pmPagePrev').disabled=pageNo<=1;root.querySelector('#pmPageNext').disabled=pageNo>=pages;
+  };
+  ['pmSearch','pmCategory','pmEquipment','pmType','pmStatus'].forEach(id=>root.querySelector('#'+id).addEventListener(id==='pmSearch'?'input':'change',()=>{pageNo=1;filter()}));
+  root.querySelector('#pmClearFilters').onclick=()=>{['pmSearch','pmCategory','pmEquipment','pmType','pmStatus'].forEach(id=>root.querySelector('#'+id).value='');pageNo=1;filter()};
+  root.querySelector('#pmPagePrev').onclick=()=>{pageNo--;filter()};root.querySelector('#pmPageNext').onclick=()=>{pageNo++;filter()};
+  filter();
+ });
+}
