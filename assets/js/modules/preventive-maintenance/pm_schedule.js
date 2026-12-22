@@ -1,0 +1,1 @@
+import {mount,page,table} from './pm_config.js';export async function refresh_pm_schedule(){await mount(r=>page(r,'PM Schedule','Jadwal PM berdasarkan interval kalender dan running hour.',`<section class="pmx-panel"><h3>Schedule List</h3>${table()}</section>`));}
