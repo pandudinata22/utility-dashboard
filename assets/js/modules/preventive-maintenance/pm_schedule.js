@@ -3,12 +3,13 @@ import {mount,S,page,table,esc,fmt,fmtNum,badge,estimateRhDate,cleanMeta} from '
 export async function refresh_pm_schedule(){
  await mount(root=>{
   const categories=[...new Set(S.equipment.map(e=>e.category).filter(Boolean))].sort();
-  const equipment=[...S.equipment].sort((a,b)=>a.equipment_name.localeCompare(b.equipment_name));
+  const natural=(a,b)=>String(a||'').localeCompare(String(b||''),'id',{numeric:true,sensitivity:'base'});
+  const equipment=[...S.equipment].sort((a,b)=>natural(a.equipment_name,b.equipment_name));
   page(root,'PM Schedule','Kalender seluruh jadwal PM, termasuk estimasi tanggal Running Hour berdasarkan tren pemakaian aktual.',`
    <section class="pmx-panel pmx-schedule-calendar-panel">
     <div class="pmx-panel-head pmx-schedule-head">
      <div><div class="pmx-eyebrow">PLANNING & FORECAST</div><h3>Maintenance Calendar</h3><p>Jadwal Calendar mengikuti due date. Running Hour menggunakan estimasi tanggal berdasarkan median pemakaian harian dari histori RH.</p></div>
-     <div class="pmx-calendar-controls"><button type="button" id="pmPrev" aria-label="Bulan sebelumnya">‹</button><b id="pmMonthLabel"></b><button type="button" id="pmNext" aria-label="Bulan berikutnya">›</button><button type="button" id="pmToday" class="pmx-today-btn">Hari ini</button></div>
+     <div class="pmx-calendar-controls"><button type="button" id="pmDistributeAC" class="pmx-distribute-btn">Sebar Cleaning AC</button><button type="button" id="pmPrev" aria-label="Bulan sebelumnya">‹</button><b id="pmMonthLabel"></b><button type="button" id="pmNext" aria-label="Bulan berikutnya">›</button><button type="button" id="pmToday" class="pmx-today-btn">Hari ini</button></div>
     </div>
     <div class="pmx-calendar-toolbar">
      <div class="pmx-calendar-legend"><span><i class="calendar"></i>Calendar</span><span><i class="rh-est"></i>Estimasi RH</span><span><i class="completed"></i>Completed</span><span><i class="overdue"></i>Overdue</span></div>
@@ -36,7 +37,7 @@ export async function refresh_pm_schedule(){
   const calendar=root.querySelector('#pmCalendar'), label=root.querySelector('#pmMonthLabel'), detail=root.querySelector('#pmDayDetail');
   let cursor=new Date(); cursor.setDate(1); let selectedDate=null; let pageNo=1; const pageSize=15;
   const localIso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  const events=()=>S.schedule.map(x=>({row:x,date:x.schedule_type==='CALENDAR'?x.due_date:estimateRhDate(x),kind:x.schedule_type==='CALENDAR'?'calendar':'rh'})).filter(x=>x.date);
+  const events=()=>S.schedule.map(x=>({row:x,date:x.schedule_type==='CALENDAR'?x.due_date:estimateRhDate(x),kind:x.schedule_type==='CALENDAR'?'calendar':'rh'})).filter(x=>x.date).sort((a,b)=>natural(a.row.equipment_name,b.row.equipment_name));
   const allEvents=events();
   const showDay=date=>{
    selectedDate=date;
@@ -62,6 +63,27 @@ export async function refresh_pm_schedule(){
   root.querySelector('#pmPrev').onclick=()=>{cursor.setMonth(cursor.getMonth()-1);renderCalendar()};
   root.querySelector('#pmNext').onclick=()=>{cursor.setMonth(cursor.getMonth()+1);renderCalendar()};
   root.querySelector('#pmToday').onclick=()=>{cursor=new Date();cursor.setDate(1);showDay(localIso(new Date()));renderCalendar()};
+  // Initial AC cleaning load leveling: one unit per weekday (Monday-Friday).
+  root.querySelector('#pmDistributeAC').onclick=async()=>{
+   const acRows=S.schedule.filter(x=>String(x.category||'').toUpperCase()==='AC' && x.schedule_type==='CALENDAR' && /clean|cleaning|cuci/i.test(String(x.task_title||'')) && !['COMPLETED','INACTIVE'].includes(String(x.status||'').toUpperCase()) && x.occurrence_id);
+   if(!acRows.length){alert('Tidak ditemukan occurrence Cleaning AC yang dapat diatur.');return;}
+   acRows.sort((a,b)=>natural(a.equipment_name,b.equipment_name)||natural(a.task_title,b.task_title));
+   const validDates=acRows.map(x=>x.due_date).filter(Boolean).sort();
+   const start=validDates.length?new Date(validDates[0]+'T00:00:00'):new Date();
+   const dates=[];let cursorDate=new Date(start);cursorDate.setHours(0,0,0,0);
+   while(dates.length<acRows.length){const day=cursorDate.getDay();if(day!==0&&day!==6)dates.push(localIso(cursorDate));cursorDate.setDate(cursorDate.getDate()+1);}
+   const preview=acRows.slice(0,5).map((x,i)=>`${x.equipment_name}: ${fmt(dates[i])}`).join('\n');
+   if(!confirm(`Sebarkan ${acRows.length} jadwal Cleaning AC, satu unit per hari kerja (Senin-Jumat)?\n\n${preview}${acRows.length>5?'\n…':''}\n\nDue date occurrence aktif akan diperbarui di database. Riwayat execution tidak diubah.`))return;
+   const c=(await import('../../services/supabase-client.js')).getClient();
+   const failures=[];
+   for(let i=0;i<acRows.length;i++){
+    const {error}=await c.from('pm_schedule_occurrences').update({due_date:dates[i],estimated_due_date:dates[i]}).eq('id',acRows[i].occurrence_id);
+    if(error)failures.push(`${acRows[i].equipment_name}: ${error.message}`);
+   }
+   if(failures.length){alert(`Sebagian jadwal belum berhasil diperbarui (${failures.length}).\n${failures.slice(0,3).join('\n')}`);return;}
+   alert(`${acRows.length} jadwal Cleaning AC berhasil disebar pada hari kerja.`);
+   window.dispatchEvent(new CustomEvent('pm:refresh'));
+  };
   renderCalendar();
 
   const filter=()=>{
@@ -76,7 +98,35 @@ export async function refresh_pm_schedule(){
    root.querySelector('#pmScheduleTable').innerHTML=table(tableRows,pageSize).replace(/<th>Due<\/th>/,'<th>Due / Estimasi</th>').replace(/<td>(?:—|\d{1,2} [A-Za-z]{3} \d{4}|[\d.,]+ H)<\/td>/g,(m)=>m);
    // Re-render due cells with readable estimated dates while retaining the shared table layout.
    const trs=root.querySelectorAll('#pmScheduleTable tbody tr');
-   shown.forEach((x,i)=>{const cell=trs[i]?.children?.[4];if(cell)cell.innerHTML=x.schedule_type==='RUNNING_HOUR'?`${estimateRhDate(x)?'≈ '+fmt(estimateRhDate(x)):'<span class="pmx-muted">Belum cukup histori RH</span>'}<small>${fmtNum(x.due_rh)} H target</small>`:`${fmt(x.due_date)}<small>Due date</small>`;});
+   shown.forEach((x,i)=>{
+    const cell=trs[i]?.children?.[4];if(cell)cell.innerHTML=x.schedule_type==='RUNNING_HOUR'?`${estimateRhDate(x)?'≈ '+fmt(estimateRhDate(x)):'<span class="pmx-muted">Belum cukup histori RH</span>'}<small>${fmtNum(x.due_rh)} H target</small>`:`${fmt(x.due_date)}<small>Due date</small>`;
+    if(trs[i]){const action=document.createElement('td');action.innerHTML=`<button type="button" class="pmx-edit-frequency" data-occurrence="${esc(x.occurrence_id)}">Edit frekuensi</button>`;trs[i].appendChild(action);}
+   });
+   const head=root.querySelector('#pmScheduleTable thead tr');if(head&&!head.querySelector('[data-frequency-head]'))head.insertAdjacentHTML('beforeend','<th data-frequency-head>Pengaturan</th>');
+   root.querySelectorAll('.pmx-edit-frequency').forEach(btn=>btn.addEventListener('click',async()=>{
+    const row=S.schedule.find(x=>x.occurrence_id===btn.dataset.occurrence);if(!row)return;
+    const task=S.tasks.find(t=>t.id===row.task_id);if(!task){alert('Master task tidak ditemukan.');return;}
+    const rh=row.schedule_type==='RUNNING_HOUR';
+    const oldValue=Number(rh?(task.interval_hours??row.interval_hours):(task.interval_weeks??row.interval_weeks))||0;
+    const answer=prompt(rh?'Frekuensi baru (Running Hour):':'Frekuensi baru (minggu):',String(oldValue));
+    if(answer===null)return;const next=Number(answer);
+    if(!Number.isFinite(next)||next<=0){alert('Frekuensi harus berupa angka lebih besar dari 0.');return;}
+    if(!confirm(`Frekuensi task “${row.task_title}” akan diubah dari ${oldValue} menjadi ${next} ${rh?'H':'minggu'}.\nPerubahan berlaku untuk semua equipment yang memakai master task ini. Due akan dihitung ulang. Lanjutkan?`))return;
+    const c=(await import('../../services/supabase-client.js')).getClient();
+    const taskPatch=rh?{interval_hours:next,frequency_original:`${next} H`}:{interval_weeks:next,frequency_original:`${next} minggu`};
+    const {error:taskError}=await c.from('pm_tasks').update(taskPatch).eq('id',row.task_id);
+    if(taskError){alert(`Gagal memperbarui master frekuensi: ${taskError.message}`);return;}
+    const targets=S.schedule.filter(x=>x.task_id===row.task_id&&!['COMPLETED','INACTIVE'].includes(String(x.status||'').toUpperCase())&&x.occurrence_id);
+    const errors=[];
+    for(const target of targets){
+     let patch;
+     if(rh){const current=Number(target.current_rh);if(!Number.isFinite(current)||current<=0){errors.push(`${target.equipment_name}: RH belum valid`);continue;}patch={due_rh:current+next};}
+     else{if(!target.due_date){errors.push(`${target.equipment_name}: due date tidak tersedia`);continue;}const anchor=new Date(target.due_date+'T00:00:00');anchor.setDate(anchor.getDate()-oldValue*7);anchor.setDate(anchor.getDate()+next*7);patch={due_date:localIso(anchor)};}
+     const {error}=await c.from('pm_schedule_occurrences').update(patch).eq('id',target.occurrence_id);if(error)errors.push(`${target.equipment_name}: ${error.message}`);
+    }
+    if(errors.length){alert(`Master frekuensi tersimpan, tetapi ada occurrence yang belum berhasil diperbarui:\n${errors.slice(0,5).join('\n')}`);return;}
+    alert('Frekuensi dan due schedule berhasil diperbarui.');window.dispatchEvent(new CustomEvent('pm:refresh'));
+   }));
    root.querySelector('#pmPageInfo').textContent=rows.length?`Menampilkan ${(pageNo-1)*pageSize+1}–${Math.min(pageNo*pageSize,rows.length)} dari ${rows.length} jadwal`:'Tidak ada jadwal yang sesuai filter';
    root.querySelector('#pmPagePrev').disabled=pageNo<=1;root.querySelector('#pmPageNext').disabled=pageNo>=pages;
   };
