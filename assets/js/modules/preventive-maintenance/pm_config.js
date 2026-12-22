@@ -6,6 +6,19 @@ export const fmtNum = v => v == null || !Number.isFinite(Number(v)) ? '—' : Nu
 export const db = () => getClient();
 export const statusClass = s => ({NORMAL:'normal',UPCOMING:'upcoming',DUE:'due',OVERDUE:'overdue',COMPLETED:'completed',DATA_UNAVAILABLE:'unavailable',INACTIVE:'inactive'}[String(s||'').toUpperCase()] || 'unknown');
 export const statusLabel = s => ({NORMAL:'Normal',UPCOMING:'Upcoming',DUE:'Due',OVERDUE:'Overdue',COMPLETED:'Completed',DATA_UNAVAILABLE:'Data Unavailable',INACTIVE:'Inactive'}[String(s||'').toUpperCase()] || s || '—');
+// Helpers shared by PM submodules. These resolve against the live status view data.
+export function status(task){
+ const rows=S.schedule.filter(x=>x.task_id===task.id);
+ const rank={OVERDUE:0,DUE:1,UPCOMING:2,DATA_UNAVAILABLE:3,NORMAL:4,COMPLETED:5,INACTIVE:6};
+ const best=rows.sort((a,b)=>(rank[String(a.status||'').toUpperCase()]??99)-(rank[String(b.status||'').toUpperCase()]??99))[0];
+ const raw=String(best?.status||'DATA_UNAVAILABLE').toUpperCase();
+ return {s:({DUE:'Due',OVERDUE:'Overdue',UPCOMING:'Upcoming',NORMAL:'Normal',COMPLETED:'Completed',DATA_UNAVAILABLE:'Data Unavailable',INACTIVE:'Inactive'})[raw]||raw,raw,occurrences:rows.length};
+}
+export function rh(equipment){
+ if(!equipment) return null;
+ const item=S.rh.find(x=>x.equipment_id===equipment.id);
+ return item?{value:item.current_rh,at:item.rh_recorded_at,valid:item.rh_is_valid}:null;
+}
 export async function load(){
  const c=db();
  const requests=await Promise.all([
