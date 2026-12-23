@@ -31,7 +31,7 @@ export async function refresh_pm_schedule(){
     </div>
     <div class="pmx-schedule-summary" id="pmListSummary"></div>
     <div id="pmScheduleTable"></div>
-    <div class="pmx-pagination"><span id="pmPageInfo"></span><div><button type="button" id="pmPagePrev">Sebelumnya</button><button type="button" id="pmPageNext">Berikutnya</button></div></div>
+    <div class="pmx-pagination"><span id="pmPageInfo"></span><nav class="pmx-page-numbers" id="pmPageNumbers" aria-label="Navigasi halaman"></nav></div>
    </section>`);
 
   const calendar=root.querySelector('#pmCalendar'), label=root.querySelector('#pmMonthLabel'), detail=root.querySelector('#pmDayDetail');
@@ -107,11 +107,18 @@ export async function refresh_pm_schedule(){
     alert('Frekuensi dan due schedule berhasil diperbarui.');window.dispatchEvent(new CustomEvent('pm:refresh'));
    }));
    root.querySelector('#pmPageInfo').textContent=rows.length?`Menampilkan ${(pageNo-1)*pageSize+1}–${Math.min(pageNo*pageSize,rows.length)} dari ${rows.length} jadwal`:'Tidak ada jadwal yang sesuai filter';
-   root.querySelector('#pmPagePrev').disabled=pageNo<=1;root.querySelector('#pmPageNext').disabled=pageNo>=pages;
+   const pager=root.querySelector('#pmPageNumbers');
+   const windowSize=5; let start=Math.max(1,pageNo-Math.floor(windowSize/2)); let end=Math.min(pages,start+windowSize-1); start=Math.max(1,end-windowSize+1);
+   let pagerHtml='';
+   if(start>1) pagerHtml+=`<button type="button" data-page="1" aria-label="Halaman 1">1</button>${start>2?'<span class="pmx-page-ellipsis">…</span>':''}`;
+   for(let n=start;n<=end;n++) pagerHtml+=`<button type="button" data-page="${n}" class="${n===pageNo?'active':''}" ${n===pageNo?'aria-current="page"':''}>${n}</button>`;
+   if(end<pages) pagerHtml+=`${end<pages-1?'<span class="pmx-page-ellipsis">…</span>':''}<button type="button" data-page="${pages}" aria-label="Halaman ${pages}">${pages}</button>`;
+   pager.innerHTML=pagerHtml;
+   pager.querySelectorAll('button[data-page]').forEach(btn=>btn.addEventListener('click',()=>{pageNo=Number(btn.dataset.page);filter();}));
   };
   ['pmSearch','pmCategory','pmEquipment','pmType','pmStatus'].forEach(id=>root.querySelector('#'+id).addEventListener(id==='pmSearch'?'input':'change',()=>{pageNo=1;filter()}));
   root.querySelector('#pmClearFilters').onclick=()=>{['pmSearch','pmCategory','pmEquipment','pmType','pmStatus'].forEach(id=>root.querySelector('#'+id).value='');pageNo=1;filter()};
-  root.querySelector('#pmPagePrev').onclick=()=>{pageNo--;filter()};root.querySelector('#pmPageNext').onclick=()=>{pageNo++;filter()};
+
   filter();
  });
 }
