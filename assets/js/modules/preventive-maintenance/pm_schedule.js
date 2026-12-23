@@ -9,7 +9,7 @@ export async function refresh_pm_schedule(){
    <section class="pmx-panel pmx-schedule-calendar-panel">
     <div class="pmx-panel-head pmx-schedule-head">
      <div><div class="pmx-eyebrow">PLANNING & FORECAST</div><h3>Maintenance Calendar</h3><p>Jadwal Calendar mengikuti due date. Running Hour menggunakan estimasi tanggal berdasarkan median pemakaian harian dari histori RH.</p></div>
-     <div class="pmx-calendar-controls"><button type="button" id="pmDistributeAC" class="pmx-distribute-btn">Sebar Cleaning AC</button><button type="button" id="pmPrev" aria-label="Bulan sebelumnya">‹</button><b id="pmMonthLabel"></b><button type="button" id="pmNext" aria-label="Bulan berikutnya">›</button><button type="button" id="pmToday" class="pmx-today-btn">Hari ini</button></div>
+     <div class="pmx-calendar-controls"><button type="button" id="pmPrev" aria-label="Bulan sebelumnya">‹</button><b id="pmMonthLabel"></b><button type="button" id="pmNext" aria-label="Bulan berikutnya">›</button><button type="button" id="pmToday" class="pmx-today-btn">Hari ini</button></div>
     </div>
     <div class="pmx-calendar-toolbar">
      <div class="pmx-calendar-legend"><span><i class="calendar"></i>Calendar</span><span><i class="rh-est"></i>Estimasi RH</span><span><i class="completed"></i>Completed</span><span><i class="overdue"></i>Overdue</span></div>
@@ -63,27 +63,6 @@ export async function refresh_pm_schedule(){
   root.querySelector('#pmPrev').onclick=()=>{cursor.setMonth(cursor.getMonth()-1);renderCalendar()};
   root.querySelector('#pmNext').onclick=()=>{cursor.setMonth(cursor.getMonth()+1);renderCalendar()};
   root.querySelector('#pmToday').onclick=()=>{cursor=new Date();cursor.setDate(1);showDay(localIso(new Date()));renderCalendar()};
-  // Initial AC cleaning load leveling: one unit per weekday (Monday-Friday).
-  root.querySelector('#pmDistributeAC').onclick=async()=>{
-   const acRows=S.schedule.filter(x=>String(x.category||'').toUpperCase()==='AC' && x.schedule_type==='CALENDAR' && /clean|cleaning|cuci/i.test(String(x.task_title||'')) && !['COMPLETED','INACTIVE'].includes(String(x.status||'').toUpperCase()) && x.occurrence_id);
-   if(!acRows.length){alert('Tidak ditemukan occurrence Cleaning AC yang dapat diatur.');return;}
-   acRows.sort((a,b)=>natural(a.equipment_name,b.equipment_name)||natural(a.task_title,b.task_title));
-   const validDates=acRows.map(x=>x.due_date).filter(Boolean).sort();
-   const start=validDates.length?new Date(validDates[0]+'T00:00:00'):new Date();
-   const dates=[];let cursorDate=new Date(start);cursorDate.setHours(0,0,0,0);
-   while(dates.length<acRows.length){const day=cursorDate.getDay();if(day!==0&&day!==6)dates.push(localIso(cursorDate));cursorDate.setDate(cursorDate.getDate()+1);}
-   const preview=acRows.slice(0,5).map((x,i)=>`${x.equipment_name}: ${fmt(dates[i])}`).join('\n');
-   if(!confirm(`Sebarkan ${acRows.length} jadwal Cleaning AC, satu unit per hari kerja (Senin-Jumat)?\n\n${preview}${acRows.length>5?'\n…':''}\n\nDue date occurrence aktif akan diperbarui di database. Riwayat execution tidak diubah.`))return;
-   const c=(await import('../../services/supabase-client.js')).getClient();
-   const failures=[];
-   for(let i=0;i<acRows.length;i++){
-    const {error}=await c.from('pm_schedule_occurrences').update({due_date:dates[i],estimated_due_date:dates[i]}).eq('id',acRows[i].occurrence_id);
-    if(error)failures.push(`${acRows[i].equipment_name}: ${error.message}`);
-   }
-   if(failures.length){alert(`Sebagian jadwal belum berhasil diperbarui (${failures.length}).\n${failures.slice(0,3).join('\n')}`);return;}
-   alert(`${acRows.length} jadwal Cleaning AC berhasil disebar pada hari kerja.`);
-   window.dispatchEvent(new CustomEvent('pm:refresh'));
-  };
   renderCalendar();
 
   const filter=()=>{
