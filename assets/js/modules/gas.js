@@ -125,7 +125,9 @@ function calculateMMBTU(row, prsKey) {
 
   if (factor === null) return null;
 
-  return Number(row[prs.usage]) * factor;
+  // Faktor dari rekap pemakaian dinyatakan sebagai m³ per MMBTU,
+  // sehingga konversi m³ ke MMBTU menggunakan pembagian.
+  return Number(row[prs.usage]) / factor;
 }
 
 // =====================================================
