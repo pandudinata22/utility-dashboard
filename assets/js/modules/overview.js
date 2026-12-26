@@ -257,7 +257,7 @@ function defaultTrendRange() {
 }
 
 function monthBoundary(month, end = false) {
-    if (!month || !/^\\d{4}-\\d{2}$/.test(month)) return null;
+    if (!month || !/^\d{4}-\d{2}$/.test(month)) return null;
 
     const [year, monthNumber] = month.split('-').map(Number);
     const date = end
@@ -359,9 +359,16 @@ function getTrendDateRange() {
         throw new Error('Periode grafik tidak valid: bulan awal melewati bulan akhir.');
     }
 
+    const from = monthBoundary(fromMonth, false);
+    const to = monthBoundary(toMonth, true);
+
+    if (!from || !to) {
+        throw new Error('Format bulan grafik tidak valid. Pilih kembali bulan awal dan akhir.');
+    }
+
     return {
-        from: monthBoundary(fromMonth, false),
-        to: monthBoundary(toMonth, true),
+        from,
+        to,
         fromMonth,
         toMonth
     };
