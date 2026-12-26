@@ -58,56 +58,177 @@ function sum(rows) {
     );
 }
 
-// Faktor pengali sama dengan modul energy.js.
+// =====================================================
+// MASTER TARIF COST OVERVIEW
+// Nilai mengikuti asumsi tarif dari invoice listrik dan PO gas.
+ // Meter 147 & 197: WBP Rp1.458/kWh, LWBP Rp972/kWh.
+ // Meter 555: WBP/LWBP Rp1.726,75/kWh.
+ // PBJT-TL listrik 3%; gas Rp252.076/MMBTU, tanpa VAT.
+ // =====================================================
+
 const ENERGY_METERS = [
     {
         wbp: 'pakai_147_wbp',
         lwbp: 'pakai_147_lwbp',
-        multiplier: 50
+        multiplier: 50,
+        tariffWbp: 1458,
+        tariffLwbp: 972
     },
     {
         wbp: 'pakai_197_wbp',
         lwbp: 'pakai_197_lwbp',
-        multiplier: 60
+        multiplier: 60,
+        tariffWbp: 1458,
+        tariffLwbp: 972
     },
     {
         wbp: 'pakai_555_wbp',
         lwbp: 'pakai_555_lwbp',
-        multiplier: 2000
+        multiplier: 2000,
+        tariffWbp: 1726.75,
+        tariffLwbp: 1726.75
     }
 ];
 
-// Hitung pemakaian listrik seluruh meter.
-function calculateEnergyRow(record) {
-    return ENERGY_METERS.reduce((total, meter) => {
+const GAS_PRICE_PER_MMBTU = 252076;
+const ELECTRICITY_PBJT = 0.03;
+
+function calculateEnergyCostRow(record) {
+    const ptl = ENERGY_METERS.reduce((total, meter) => {
         const wbp = Number(record[meter.wbp]) || 0;
         const lwbp = Number(record[meter.lwbp]) || 0;
 
-        return total + (wbp + lwbp) * meter.multiplier;
+        return total +
+            (wbp * meter.tariffWbp + lwbp * meter.tariffLwbp) *
+            meter.multiplier;
     }, 0);
+
+    return ptl * (1 + ELECTRICITY_PBJT);
 }
 
-// Kelompokkan pemakaian energi berdasarkan tanggal untuk grafik.
-function buildDailyEnergyRows(records) {
-    const daily = new Map();
+function monthKey(date) {
+    return date ? String(date).slice(0, 7) : null;
+}
+
+function monthLabel(key) {
+    if (!key) return '—';
+    const [year, month] = key.split('-').map(Number);
+    return new Intl.DateTimeFormat('id-ID', {
+        month: 'short',
+        year: 'numeric'
+    }).format(new Date(year, month - 1, 1));
+}
+
+function groupMonthly(records, valueOf) {
+    const monthly = new Map();
 
     records.forEach(record => {
-        if (!record.tanggal) return;
+        const key = monthKey(record.tanggal);
+        if (!key) return;
 
-        const value = calculateEnergyRow(record);
+        const value = valueOf(record);
+        if (value == null || !Number.isFinite(Number(value))) return;
 
-        daily.set(
-            record.tanggal,
-            (daily.get(record.tanggal) || 0) + value
-        );
+        monthly.set(key, (monthly.get(key) || 0) + Number(value));
     });
 
-    return [...daily.entries()]
+    return [...monthly.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([tanggal, total_pakai]) => ({
-            tanggal,
+        .map(([month, total_pakai]) => ({
+            month,
+            label: monthLabel(month),
             total_pakai
         }));
+}
+
+function buildMonthlyGasCost(records, factorRows) {
+    const factorByMonth = new Map(
+        (factorRows || []).map(item => [
+            String(item.bulan).slice(0, 7),
+            Number(item.faktor_mmbtu)
+        ])
+    );
+
+    return groupMonthly(records, record => {
+        const factor = factorByMonth.get(monthKey(record.tanggal));
+        const usage = Number(record.total_pakai);
+
+        if (
+            !Number.isFinite(usage) ||
+            usage < 0 ||
+            !Number.isFinite(factor) ||
+            factor <= 0
+        ) return null;
+
+        // Faktor rekap adalah m³ per MMBTU, sehingga konversi menggunakan pembagian.
+        return (usage / factor) * GAS_PRICE_PER_MMBTU;
+    });
+}
+
+function currencyFmt(value) {
+    return 'Rp ' + Number(value || 0).toLocaleString('id-ID', {
+        maximumFractionDigits: 0
+    });
+}
+
+function setKpiLabel(id, title, description) {
+    const value = document.getElementById(id);
+    const card = value?.closest('.kpi');
+    if (!card) return;
+
+    const head = card.querySelector('.kpi-head');
+    const note = card.querySelector('small');
+
+    if (head) {
+        const icon = head.querySelector('.kpi-icon');
+        head.replaceChildren(document.createTextNode(title + ' '));
+        if (icon) head.append(icon);
+    }
+    if (note) note.textContent = description;
+}
+
+function updateOverviewCostLabels() {
+    setKpiLabel(
+        'kpiEnergy',
+        'Electricity Cost',
+        'Estimasi biaya listrik termasuk PBJT-TL 3%'
+    );
+    setKpiLabel(
+        'kpiGas',
+        'Gas Cost',
+        'Estimasi biaya gas berdasarkan MMBTU dan harga PO'
+    );
+    setKpiLabel(
+        'kpiWater',
+        'Water Consumption',
+        'm³ · total pemakaian air tetap ditampilkan sebagai konsumsi'
+    );
+
+    const trendPanel = document.querySelector('.trend-panel');
+    const heading = trendPanel?.querySelector('.panel-head h3');
+    const subtitle = trendPanel?.querySelector('.panel-head p');
+    if (heading) heading.textContent = 'Monthly Utility Cost & Consumption Trend';
+    if (subtitle) {
+        subtitle.textContent =
+            'Perbandingan total biaya listrik dan gas serta konsumsi air per bulan pada periode terpilih.';
+    }
+
+    const titleMap = [
+        ['.energy-card .trend-title b', 'Electricity Cost'],
+        ['.gas-card .trend-title b', 'Gas Cost'],
+        ['.water-card .trend-title b', 'Water Consumption']
+    ];
+    titleMap.forEach(([selector, title]) => {
+        const node = document.querySelector(selector);
+        if (node) node.textContent = title;
+    });
+
+    const energyUnit = document.querySelector('.energy-card .trend-title small');
+    const gasUnit = document.querySelector('.gas-card .trend-title small');
+    const waterUnit = document.querySelector('.water-card .trend-title small');
+    if (energyUnit) energyUnit.textContent = 'Rp';
+    if (gasUnit) gasUnit.textContent = 'Rp';
+    if (waterUnit) waterUnit.textContent = 'm³';
 }
 
 function defaults() {
@@ -121,6 +242,8 @@ function defaults() {
         const e = document.getElementById(id);
         if (e) e.textContent = '—';
     });
+
+    updateOverviewCostLabels();
 
     const note = document.getElementById('kpiEquipmentNote');
 
@@ -137,7 +260,7 @@ function empty(id, msg) {
     e.style.display = 'grid';
 }
 
-function chart(id, eid, rows, label, unit, color) {
+function chart(id, eid, rows, label, unit, color, isCurrency = false) {
     const c = document.getElementById(id);
     const e = document.getElementById(eid);
 
@@ -149,7 +272,7 @@ function chart(id, eid, rows, label, unit, color) {
     }
 
     const data = rows.filter(
-        r => r.tanggal && r.total_pakai != null
+        r => r.label && r.total_pakai != null
     );
 
     if (!window.Chart) {
@@ -167,12 +290,14 @@ function chart(id, eid, rows, label, unit, color) {
 
     e.style.display = 'none';
 
+    const axisFormat = value => isCurrency
+        ? currencyFmt(value)
+        : `${fmt(value)} ${unit}`;
+
     charts[id] = new window.Chart(c, {
         type: 'line',
-
         data: {
-            labels: data.map(r => dateFmt(r.tanggal)),
-
+            labels: data.map(r => r.label),
             datasets: [{
                 label,
                 data: data.map(r => Number(r.total_pakai) || 0),
@@ -182,62 +307,49 @@ function chart(id, eid, rows, label, unit, color) {
                 pointBorderColor: '#fff',
                 pointBorderWidth: 2,
                 borderWidth: 2.5,
-                pointRadius: 2.5,
+                pointRadius: 3,
                 tension: 0.32,
                 fill: true
             }]
         },
-
         options: {
             responsive: true,
             maintainAspectRatio: false,
-
             interaction: {
                 mode: 'index',
                 intersect: false
             },
-
             plugins: {
-                legend: {
-                    display: false
-                },
-
+                legend: { display: false },
                 tooltip: {
                     callbacks: {
-                        label: x => `${fmt(x.parsed.y)} ${unit}`
+                        label: x => `${label}: ${axisFormat(x.parsed.y)}`
                     }
                 }
             },
-
             scales: {
                 x: {
-                    grid: {
-                        display: false
+                    title: {
+                        display: true,
+                        text: 'Bulan'
                     },
-
+                    grid: { display: false },
                     ticks: {
-                        maxTicksLimit: 7,
+                        maxTicksLimit: 12,
                         maxRotation: 0,
                         color: '#8792a3',
-                        font: {
-                            size: 10
-                        }
+                        font: { size: 10 }
                     }
                 },
-
                 y: {
                     beginAtZero: true,
-
-                    grid: {
-                        color: '#edf1f6'
-                    },
-
+                    grid: { color: '#edf1f6' },
                     ticks: {
-                        callback: fmt,
+                        callback: value => isCurrency
+                            ? currencyFmt(value)
+                            : fmt(value),
                         color: '#8792a3',
-                        font: {
-                            size: 10
-                        }
+                        font: { size: 10 }
                     }
                 }
             }
@@ -632,6 +744,7 @@ export async function refreshOverview(getPeriod) {
 
     try {
         status('Menghubungkan Supabase…');
+        updateOverviewCostLabels();
 
         await checkConnection();
 
@@ -646,19 +759,15 @@ export async function refreshOverview(getPeriod) {
             )
             .order('tanggal', { ascending: true });
 
-        if (from) {
-            energyQuery = energyQuery.gte('tanggal', from);
-        }
-
-        if (to) {
-            energyQuery = energyQuery.lte('tanggal', to);
-        }
+        if (from) energyQuery = energyQuery.gte('tanggal', from);
+        if (to) energyQuery = energyQuery.lte('tanggal', to);
 
         const [
             counts,
             energyRawResult,
             gas,
             water,
+            gasFactorsResult,
             fresh,
             limits,
             latest,
@@ -675,6 +784,9 @@ export async function refreshOverview(getPeriod) {
 
             fetchView('v_gas_harian', from, to),
             fetchView('v_air_harian', from, to),
+            db.from('gas_mmbtu_factor')
+                .select('bulan,faktor_mmbtu')
+                .order('bulan', { ascending: true }),
             fetchFreshness(),
             fetchMasterLimits(),
             fetchAllLatestMonitoring(),
@@ -688,20 +800,44 @@ export async function refreshOverview(getPeriod) {
             );
         }
 
+        if (gasFactorsResult.error) {
+            throw new Error(
+                `Baca faktor MMBTU: ${gasFactorsResult.error.message}`
+            );
+        }
+
         const energyRaw = energyRawResult.data || [];
+        const gasRows = gas || [];
+        const waterRows = water || [];
+        const gasFactors = gasFactorsResult.data || [];
 
-        const energy = buildDailyEnergyRows(energyRaw);
+        const energyMonthlyCost = groupMonthly(
+            energyRaw,
+            calculateEnergyCostRow
+        );
 
+        const gasMonthlyCost = buildMonthlyGasCost(
+            gasRows,
+            gasFactors
+        );
+
+        // Total periode untuk KPI mengikuti filter tanggal aktif.
         const totals = {
-            energy: energyRaw.reduce(
-                (total, record) =>
-                    total + calculateEnergyRow(record),
+            energyCost: energyRaw.reduce(
+                (total, record) => total + calculateEnergyCostRow(record),
                 0
             ),
-
-            gas: sum(gas),
-            water: sum(water)
+            gasCost: gasMonthlyCost.reduce(
+                (total, record) => total + record.total_pakai,
+                0
+            ),
+            water: sum(waterRows)
         };
+
+        const waterMonthly = groupMonthly(
+            waterRows,
+            record => Number(record.total_pakai) || 0
+        );
 
         const latestMap = new Map(
             latest.map(x => [x.table, x])
@@ -740,15 +876,15 @@ export async function refreshOverview(getPeriod) {
         document.getElementById('kpiEquipmentNote').textContent =
             `${fmt(counts.reduce((a, b) => a + b, 0))} total record dari 9 modul`;
 
-        // KPI Energy
+        updateOverviewCostLabels();
+
+        // KPI biaya listrik dan gas; air tetap ditampilkan sebagai konsumsi.
         document.getElementById('kpiEnergy').textContent =
-            `${fmt(totals.energy)} kWh`;
+            currencyFmt(totals.energyCost);
 
-        // KPI Gas
         document.getElementById('kpiGas').textContent =
-            `${fmt(totals.gas)} m³`;
+            currencyFmt(totals.gasCost);
 
-        // KPI Water
         document.getElementById('kpiWater').textContent =
             `${fmt(totals.water)} m³`;
 
@@ -762,30 +898,32 @@ export async function refreshOverview(getPeriod) {
         // PIC Ranking
         picRows(ranking);
 
-        // Charts
+        // Grafik bulanan: biaya listrik, biaya gas, dan konsumsi air.
         chart(
             'energyChart',
             'energyEmpty',
-            energy,
-            'Energy',
-            'kWh',
-            colors.energy
+            energyMonthlyCost,
+            'Electricity Cost',
+            'Rp',
+            colors.energy,
+            true
         );
 
         chart(
             'gasChart',
             'gasEmpty',
-            gas,
-            'Gas',
-            'm³',
-            colors.gas
+            gasMonthlyCost,
+            'Gas Cost',
+            'Rp',
+            colors.gas,
+            true
         );
 
         chart(
             'waterChart',
             'waterEmpty',
-            water,
-            'Water',
+            waterMonthly,
+            'Water Consumption',
             'm³',
             colors.water
         );
