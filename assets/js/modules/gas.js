@@ -876,7 +876,7 @@ async function saveMonthlyFactor() {
   const button = document.getElementById('umSaveFactor');
   const message = document.getElementById('umFactorMessage');
   const value = Number(input.value);
-  if (!/^\\d{4}-\\d{2}$/.test(month)) {
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) {
     message.textContent = 'Pilih bulan terlebih dahulu.'; message.style.color = '#b45309'; return;
   }
   if (!input.value || !Number.isFinite(value) || value <= 0) {
