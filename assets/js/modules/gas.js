@@ -35,6 +35,10 @@ const PARAMETERS = {
   tekanan: {
     label: 'Tekanan',
     unit: 'bar'
+  },
+  cost: {
+    label: 'Biaya Gas',
+    unit: 'Rp'
   }
 };
 
@@ -43,9 +47,11 @@ let factors = [];
 let period = {};
 
 let trendChart = null;
+let costChart = null;
 
 let trendCategory = 'ALL';
 let trendParameter = 'pemakaian';
+let costCategory = 'ALL';
 
 const fmt = (value, digits = 2) =>
   Number(value).toLocaleString('id-ID', {
@@ -60,6 +66,14 @@ const esc = value =>
     '"': '&quot;',
     "'": '&#39;'
   }[c]));
+
+// Harga PO Gas CNG No. 4400012388, 30 November 2026.
+// Unit PO: MMB, tarif Rp252.076 per MMB (dipakai sebagai MMBTU).
+const GAS_PRICE_PER_MMBTU = 252076;
+
+const fmtIDR = value => Number(value || 0).toLocaleString('id-ID', {
+  maximumFractionDigits: 0
+});
 
 // =====================================================
 // VALIDASI DATA
@@ -139,6 +153,11 @@ function getParameterValue(row, prsKey, parameter) {
     return calculateMMBTU(row, prsKey);
   }
 
+  if (parameter === 'cost') {
+    const mmbtu = calculateMMBTU(row, prsKey);
+    return mmbtu === null ? null : mmbtu * GAS_PRICE_PER_MMBTU;
+  }
+
   return null;
 }
 
@@ -192,6 +211,17 @@ function sumMMBTU(prsKey) {
   );
 }
 
+function sumGasCost(prsKey) {
+  const mmbtu = sumMMBTU(prsKey);
+  return mmbtu === null ? null : mmbtu * GAS_PRICE_PER_MMBTU;
+}
+
+function grandTotalGasCost() {
+  const a = sumGasCost('prs1');
+  const b = sumGasCost('prs2');
+  return a === null && b === null ? null : (a || 0) + (b || 0);
+}
+
 // =====================================================
 // RENDER UTAMA
 // =====================================================
@@ -209,9 +239,27 @@ function render() {
       .um-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 16px;
+        gap: 14px;
         margin: 16px 0;
       }
+      .um-factor-panel{margin-top:16px}
+      .um-factor-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1fr) auto;gap:12px;align-items:end;margin:14px 0}
+      .um-factor-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted,#64748b)}
+      .um-factor-form input{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--card,#fff);color:inherit;font:inherit}
+      .um-factor-save{padding:10px 16px;border:0;border-radius:9px;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer}
+      .um-factor-save:disabled{opacity:.6;cursor:wait}
+      .um-factor-note{padding:10px 12px;border-radius:9px;background:#f0fdf4;color:#166534;font-size:11px;line-height:1.5}
+      .um-factor-table-wrap{overflow:auto;margin-top:12px}
+      .um-factor-table{width:100%;border-collapse:collapse;font-size:12px}
+      .um-factor-table th,.um-factor-table td{padding:10px 12px;border-bottom:1px solid var(--border,#e2e8f0);text-align:left;white-space:nowrap}
+      .um-factor-table th{color:var(--muted,#64748b);font-weight:700;background:var(--surface,#f8fafc)}
+      .um-section-title{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:22px 0 10px}
+      .um-section-title h3{margin:0;font-size:16px;font-weight:750}
+      .um-section-title p{margin:4px 0 0;color:var(--muted,#64748b);font-size:11px}
+      .um-kpi.cost-total{border-color:#c7d2fe;background:linear-gradient(135deg,#f8faff,#eef2ff)}
+      .um-kpi.cost-total strong{color:#4338ca}
+      .um-panel h3{margin:0 0 6px;font-size:16px}
+      .um-panel .panel-desc{font-size:11px;color:var(--muted,#64748b);margin:0 0 12px}
 
       .um-kpi,
       .um-panel {
@@ -337,9 +385,9 @@ function render() {
           height: 270px;
         }
 
-        .um-toolbar label {
-          width: 100%;
-        }
+        .um-toolbar label { width: 100%; }
+        .um-factor-form{grid-template-columns:1fr}
+        .um-factor-save{width:100%}
       }
 
     </style>
@@ -376,6 +424,7 @@ function render() {
             <option value="pemakaian">Pemakaian</option>
             <option value="mmbtu">MMBTU</option>
             <option value="tekanan">Tekanan</option>
+            <option value="cost">Biaya Gas (Rp)</option>
           </select>
         </label>
 
@@ -383,11 +432,55 @@ function render() {
 
       <div class="um-chart">
         <canvas id="umTrend"></canvas>
-
-        <div class="chart-empty" id="umTrendEmpty">
-          Belum ada data historis.
-        </div>
+        <div class="chart-empty" id="umTrendEmpty">Belum ada data historis.</div>
       </div>
+    </section>
+
+    
+
+    <div class="um-section-title">
+      <div><h3>Gas Cost Monitoring</h3><p>Estimasi biaya berdasarkan MMBTU dan harga PO Gas CNG.</p></div>
+    </div>
+    <section class="um-grid" id="umCostKpis"></section>
+
+    <section class="um-panel" style="margin-top:14px">
+      <h3>Gas Cost Trend</h3>
+      <p class="panel-desc">Tren estimasi biaya gas berdasarkan PRS 1 dan PRS 2.</p>
+      <div class="um-toolbar">
+        <label>Kategori
+          <select id="umCostCategory">
+            <option value="ALL">Semua</option>
+            <option value="prs1">PRS 1 – GD 6/7</option>
+            <option value="prs2">PRS 2 – GD 4</option>
+          </select>
+        </label>
+      </div>
+      <div class="um-chart">
+        <canvas id="umCostTrend"></canvas>
+        <div class="chart-empty" id="umCostTrendEmpty">Belum ada data biaya gas.</div>
+      </div>
+    </section>
+
+    <div class="um-section-title um-factor-section-title">
+      <div>
+        <h3>Pengaturan Faktor MMBTU</h3>
+        <p>Pengaturan administratif faktor konversi per bulan.</p>
+      </div>
+    </div>
+    <section class="um-panel um-factor-panel">
+      <h3>Pengaturan Faktor MMBTU Bulanan</h3>
+      <p class="panel-desc">Admin dapat mengatur faktor konversi untuk bulan tertentu. Perubahan hanya berlaku untuk data pada bulan yang dipilih.</p>
+      <div class="um-factor-form">
+        <label>Bulan<input type="month" id="umFactorMonth"></label>
+        <label>Faktor MMBTU<input type="number" id="umFactorValue" min="0.000001" step="0.000001" placeholder="Masukkan faktor MMBTU"></label>
+        <button type="button" class="um-factor-save" id="umSaveFactor">Simpan Faktor</button>
+      </div>
+      <div class="um-factor-note">Faktor disimpan per bulan. Mengubah faktor satu bulan tidak mengubah faktor bulan lainnya. Data historis memakai faktor sesuai bulan tanggal pencatatannya.</div>
+      <div class="um-factor-table-wrap"><table class="um-factor-table">
+        <thead><tr><th>Bulan</th><th>Faktor MMBTU</th><th>Status</th></tr></thead>
+        <tbody id="umFactorHistory"></tbody>
+      </table></div>
+      <div id="umFactorMessage" class="panel-desc" role="status" aria-live="polite"></div>
     </section>
   `;
 
@@ -406,9 +499,27 @@ function render() {
     trendParameter = event.target.value;
     drawTrend();
   };
+  document.getElementById('umCostCategory').value = costCategory;
+  document.getElementById('umCostCategory').onchange = event => {
+    costCategory = event.target.value;
+    drawCostTrend();
+  };
+
+  const factorMonth = document.getElementById('umFactorMonth');
+  const now = new Date();
+  factorMonth.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  factorMonth.onchange = () => {
+    const current = factors.find(item => String(item.bulan).slice(0,7) === factorMonth.value);
+    document.getElementById('umFactorValue').value = current ? current.faktor_mmbtu : '';
+  };
+  factorMonth.onchange();
+  document.getElementById('umSaveFactor').onclick = saveMonthlyFactor;
+  drawFactorHistory();
 
   drawKpis();
   drawTrend();
+  drawCostKpis();
+  drawCostTrend();
 }
 
 // =====================================================
@@ -698,9 +809,9 @@ function drawTrend() {
               label: context => {
                 const value = context.parsed.y;
 
-                return `${context.dataset.label}: ${
-                  value === null ? '—' : fmt(value, 4)
-                } ${parameter.unit}`;
+                return parameter.unit === 'Rp'
+                  ? `${context.dataset.label}: Rp ${value === null ? '—' : fmtIDR(value)}`
+                  : `${context.dataset.label}: ${value === null ? '—' : fmt(value, 4)} ${parameter.unit}`;
               }
             }
           }
@@ -724,6 +835,117 @@ function drawTrend() {
       }
     }
   );
+}
+
+// =====================================================
+// =====================================================
+// PENGELOLAAN FAKTOR MMBTU PER BULAN
+// =====================================================
+function monthLabel(value) {
+  const date = new Date(`${String(value).slice(0,7)}-01T00:00:00`);
+  return date.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+}
+function drawFactorHistory() {
+  const body = document.getElementById('umFactorHistory');
+  if (!body) return;
+  const sorted = factors.slice().sort((a,b)=>String(b.bulan).localeCompare(String(a.bulan)));
+  body.innerHTML = sorted.length ? sorted.map(item=>`
+    <tr><td>${esc(monthLabel(item.bulan))}</td><td><strong>${fmt(Number(item.faktor_mmbtu),6)}</strong></td><td><span style="color:#15803d;font-weight:700">Tersimpan</span></td></tr>
+  `).join('') : '<tr><td colspan="3">Belum ada faktor MMBTU.</td></tr>';
+}
+async function saveMonthlyFactor() {
+  const month = document.getElementById('umFactorMonth').value;
+  const input = document.getElementById('umFactorValue');
+  const button = document.getElementById('umSaveFactor');
+  const message = document.getElementById('umFactorMessage');
+  const value = Number(input.value);
+  if (!/^\\d{4}-\\d{2}$/.test(month)) {
+    message.textContent = 'Pilih bulan terlebih dahulu.'; message.style.color = '#b45309'; return;
+  }
+  if (!input.value || !Number.isFinite(value) || value <= 0) {
+    message.textContent = 'Faktor MMBTU harus berupa angka lebih besar dari 0.'; message.style.color = '#b45309'; return;
+  }
+  button.disabled = true; button.textContent = 'Menyimpan...'; message.textContent = '';
+  try {
+    const db = getClient();
+    const { error } = await db.from(CFG.factorTable)
+      .upsert({ bulan: `${month}-01`, faktor_mmbtu: value }, { onConflict: 'bulan' });
+    if (error) throw error;
+    const { data, error: readError } = await db.from(CFG.factorTable)
+      .select('bulan,faktor_mmbtu').order('bulan',{ascending:false});
+    if (readError) throw readError;
+    factors = data || [];
+    message.textContent = `Faktor ${monthLabel(month)} berhasil disimpan. Faktor bulan lain tidak diubah.`;
+    message.style.color = '#15803d';
+    drawFactorHistory(); drawKpis(); drawTrend(); drawCostKpis(); drawCostTrend();
+  } catch (error) {
+    message.textContent = `Gagal menyimpan faktor: ${error.message || error}`;
+    message.style.color = '#b91c1c';
+  } finally {
+    button.disabled = false; button.textContent = 'Simpan Faktor';
+  }
+}
+
+// GAS COST KPI
+// =====================================================
+
+function drawCostKpis() {
+  const el = document.getElementById('umCostKpis');
+  const total = grandTotalGasCost();
+  const prs1 = sumGasCost('prs1');
+  const prs2 = sumGasCost('prs2');
+  const meta = `Harga PO: Rp ${fmtIDR(GAS_PRICE_PER_MMBTU)} / MMBTU`;
+  el.innerHTML = [
+    createKpi('Total Estimasi Biaya Gas', total, 'Rp', null, meta),
+    createKpi('Biaya Gas PRS 1 · GD 6/7', prs1, 'Rp', null, 'Berdasarkan MMBTU PRS 1'),
+    createKpi('Biaya Gas PRS 2 · GD 4', prs2, 'Rp', null, 'Berdasarkan MMBTU PRS 2')
+  ].map((html,i)=>i===0?html.replace('class="um-kpi"','class="um-kpi cost-total"'):html).join('');
+}
+
+function drawCostTrend() {
+  if (costChart) { costChart.destroy(); costChart = null; }
+  const empty = document.getElementById('umCostTrendEmpty');
+  const selected = costCategory === 'ALL' ? ['prs1','prs2'] : [costCategory];
+  const chartRows = rows.slice().reverse();
+  const colors = ['#2563eb','#16a34a'];
+  const datasets = selected.map((prsKey,index)=>({
+    label: `${PRS[prsKey].label} - ${PRS[prsKey].name}`,
+    data: chartRows.map(row=>{
+      const mmbtu=calculateMMBTU(row,prsKey);
+      return mmbtu===null?null:mmbtu*GAS_PRICE_PER_MMBTU;
+    }),
+    borderColor:colors[index],backgroundColor:colors[index],
+    pointBackgroundColor:colors[index],pointRadius:chartRows.length>80?0:2,
+    borderWidth:2,tension:.25,spanGaps:false
+  }));
+  const hasData=datasets.some(ds=>ds.data.some(v=>v!==null&&Number.isFinite(v)));
+  if(!hasData||!window.Chart){empty.style.display='grid';return;}
+  empty.style.display='none';
+  costChart=new Chart(document.getElementById('umCostTrend'),{
+    type:'line',
+    data:{
+      labels:chartRows.map(row=>`${row.tanggal||''} ${String(row.jam||'').slice(0,5)}`),
+      datasets
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:true,position:'bottom'},
+        tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: Rp ${ctx.parsed.y==null?'—':fmtIDR(ctx.parsed.y)}`}}
+      },
+      scales:{
+        x:{title:{display:true,text:'Waktu'}},
+        y:{beginAtZero:true,title:{display:true,text:'Estimasi Biaya (Rp)'},ticks:{callback:value=>{
+          const n=Number(value);
+          if(n>=1e9)return `Rp ${(n/1e9).toFixed(1)} M`;
+          if(n>=1e6)return `Rp ${(n/1e6).toFixed(1)} jt`;
+          if(n>=1e3)return `Rp ${(n/1e3).toFixed(0)} rb`;
+          return `Rp ${fmtIDR(n)}`;
+        }}}
+      }
+    }
+  });
 }
 
 // =====================================================
