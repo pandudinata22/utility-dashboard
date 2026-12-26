@@ -35,6 +35,15 @@ const METERS = [
   }
 ];
 
+// Tarif energi PLN berdasarkan tagihan November 2026.
+// Tarif PTL per kWh, belum termasuk PBJT-TL.
+const ENERGY_TARIFF = {
+  '147': { lwbp: 972, wbp: 1458 },
+  '197': { lwbp: 972, wbp: 1458 },
+  '555': { lwbp: 1726.75, wbp: 1726.75 }
+};
+const PBJT_RATE = 0.03;
+
 // ==============================
 // KONFIGURASI POWER FACTOR
 // ==============================
@@ -68,10 +77,12 @@ let limits = [];
 let period = {};
 
 let energyChart = null;
+let costChart = null;
 let pfChart = null;
 
 let energyCategory = 'ALL';
 let energyParameter = 'total';
+let costCategory = 'ALL';
 let pfCategory = 'ALL';
 
 // ==============================
@@ -291,6 +302,34 @@ function grandTotalConsumption() {
   if (!available.length) return null;
 
   return available.reduce((sum, value) => sum + value, 0);
+}
+
+// ==============================
+// PERHITUNGAN ESTIMASI COST LISTRIK
+// ==============================
+const fmtIDR = value => Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+
+function getElectricityCost(record, meter) {
+  const tariff = ENERGY_TARIFF[meter.id];
+  if (!tariff) return null;
+  const wbp = getConsumption(record, meter, 'wbp');
+  const lwbp = getConsumption(record, meter, 'lwbp');
+  if (wbp === null && lwbp === null) return null;
+  const ptl = (Number(wbp) || 0) * tariff.wbp + (Number(lwbp) || 0) * tariff.lwbp;
+  const pbjt = ptl * PBJT_RATE;
+  return { ptl, pbjt, total: ptl + pbjt };
+}
+function totalElectricityCost(meter) {
+  let total = 0, found = false;
+  rows.forEach(record => {
+    const cost = getElectricityCost(record, meter);
+    if (cost && Number.isFinite(cost.total)) { total += cost.total; found = true; }
+  });
+  return found ? total : null;
+}
+function grandTotalElectricityCost() {
+  const values = METERS.map(totalElectricityCost).filter(v => v !== null && Number.isFinite(v));
+  return values.length ? values.reduce((a,b)=>a+b,0) : null;
 }
 
 // ==============================
@@ -533,6 +572,28 @@ function render() {
 
   </section>
 
+  <!-- ELECTRICITY COST MONITORING -->
+  <section style="margin-top:18px">
+    <div class="en-heading"><div>
+      <h3>Electricity Cost Monitoring</h3>
+      <p style="font-size:11px;color:var(--muted);margin:5px 0 0">Estimasi biaya berdasarkan kWh WBP/LWBP, tarif PLN, dan PBJT-TL 3%.</p>
+    </div></div>
+    <div class="en-grid" id="enCostCards"></div>
+  </section>
+  <section class="en-section">
+    <div class="en-heading"><div>
+      <h3>Electricity Cost Trend</h3>
+      <p style="font-size:11px;color:var(--muted);margin:5px 0 0">Tren estimasi biaya per pencatatan berdasarkan pengali meter dan tarif.</p>
+    </div></div>
+    <div class="en-toolbar"><label>Category
+      <select id="enCostCategory">
+        <option value="ALL">Semua Meter</option><option value="147">Meter 147</option>
+        <option value="197">Meter 197</option><option value="555">Meter 555</option>
+      </select>
+    </label></div>
+    <div class="en-chart"><canvas id="enCostTrend"></canvas><div class="chart-empty" id="enCostEmpty">Belum ada data biaya listrik.</div></div>
+  </section>
+
   <!-- POWER FACTOR CARDS -->
   <section style="margin-top:18px">
 
@@ -582,6 +643,7 @@ function render() {
   document.getElementById('enCategory').value = energyCategory;
   document.getElementById('enParameter').value = energyParameter;
   document.getElementById('enPFCategory').value = pfCategory;
+  document.getElementById('enCostCategory').value = costCategory;
 
   // Event filter Energy.
   document.getElementById('enCategory').onchange = e => {
@@ -594,6 +656,12 @@ function render() {
     drawEnergyTrend();
   };
 
+  // Event filter cost.
+  document.getElementById('enCostCategory').onchange = e => {
+    costCategory = e.target.value;
+    drawCostTrend();
+  };
+
   // Event filter PF.
   document.getElementById('enPFCategory').onchange = e => {
     pfCategory = e.target.value;
@@ -603,6 +671,8 @@ function render() {
   drawConsumptionCards();
   drawPFCards();
   drawEnergyTrend();
+  drawCostCards();
+  drawCostTrend();
   drawPFTrend();
 }
 
@@ -660,6 +730,77 @@ function drawConsumptionCards() {
 }
 
 // ==============================
+// KARTU ELECTRICITY COST
+// ==============================
+function drawCostCards() {
+  const el = document.getElementById('enCostCards');
+  const total = grandTotalElectricityCost();
+  el.innerHTML = `
+    <article class="en-card en-cost-total">
+      <small>Estimasi Total Biaya Listrik</small>
+      <strong><span class="en-unit">Rp</span> ${total === null ? '—' : fmtIDR(total)}</strong>
+      <div style="margin-top:8px;font-size:10px;color:var(--muted)">Termasuk estimasi PBJT-TL 3%</div>
+    </article>
+    ${METERS.map(meter => {
+      const value = totalElectricityCost(meter);
+      return `<article class="en-card">
+        <small>Estimasi Biaya ${meter.title}</small>
+        <strong><span class="en-unit">Rp</span> ${value === null ? '—' : fmtIDR(value)}</strong>
+        <div style="margin-top:8px;font-size:10px;color:var(--muted)">PTL + PBJT-TL 3%</div>
+      </article>`;
+    }).join('')}
+  `;
+}
+
+// ==============================
+// ELECTRICITY COST TREND
+// ==============================
+function drawCostTrend() {
+  if (costChart) { costChart.destroy(); costChart = null; }
+  const selectedMeters = costCategory === 'ALL' ? METERS : METERS.filter(m => m.id === costCategory);
+  const sortedRows = rows.filter(record => dateOf(record)).slice().sort((a,b)=>dateOf(a)-dateOf(b));
+  const datasets = selectedMeters.map((meter,index) => ({
+    label: `Meter ${meter.id}`,
+    data: sortedRows.map(record => {
+      const cost = getElectricityCost(record,meter);
+      return cost ? cost.total : null;
+    }),
+    borderColor: COLORS[index], backgroundColor: COLORS[index],
+    borderWidth: 2, pointRadius: sortedRows.length > 80 ? 0 : 2,
+    pointHoverRadius: 4, tension: 0.25, fill: false, spanGaps: true
+  }));
+  const hasData = datasets.some(ds => ds.data.some(v => v !== null && Number.isFinite(v)));
+  const empty = document.getElementById('enCostEmpty');
+  if (!hasData || !window.Chart) { empty.style.display = 'grid'; return; }
+  empty.style.display = 'none';
+  costChart = new Chart(document.getElementById('enCostTrend'), {
+    type:'line',
+    data:{
+      labels:sortedRows.map(record=>dateOf(record).toLocaleString('id-ID',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
+      datasets
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:true,position:'bottom'},
+        tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: Rp ${ctx.parsed.y==null?'—':fmtIDR(ctx.parsed.y)}`}}
+      },
+      scales:{
+        x:{title:{display:true,text:'Waktu'},ticks:{maxTicksLimit:10,maxRotation:0,autoSkip:true}},
+        y:{beginAtZero:true,title:{display:true,text:'Estimasi Biaya (Rp)'},ticks:{callback:value=>{
+          const n=Number(value);
+          if(n>=1000000)return `Rp ${(n/1000000).toFixed(1)} jt`;
+          if(n>=1000)return `Rp ${(n/1000).toFixed(0)} rb`;
+          return `Rp ${fmtIDR(n)}`;
+        }}}
+      }
+    }
+  });
+}
+
+// ==============================
+
 // KARTU POWER FACTOR
 // ==============================
 
