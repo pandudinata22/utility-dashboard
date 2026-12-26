@@ -244,6 +244,19 @@ function render() {
         gap: 14px;
         margin: 16px 0;
       }
+      .um-kpi-group{margin:18px 0 22px}
+      .um-kpi-group-head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+      .um-kpi-group-mark{width:9px;height:28px;border-radius:8px;flex:0 0 9px}
+      .um-kpi-group-title{font-size:13px;font-weight:800;letter-spacing:.045em;color:var(--text,#1e293b);margin:0}
+      .um-kpi-group-subtitle{font-size:11px;color:var(--muted,#64748b);margin:2px 0 0}
+      .um-kpi-group-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+      .um-kpi-group.usage .um-kpi-group-mark{background:#2563eb}
+      .um-kpi-group.energy .um-kpi-group-mark{background:#7c3aed}
+      .um-kpi-group.pressure .um-kpi-group-mark{background:#0d9488}
+      .um-kpi-group.usage .um-kpi{border-top:3px solid #2563eb}
+      .um-kpi-group.energy .um-kpi{border-top:3px solid #7c3aed}
+      .um-kpi-group.pressure .um-kpi{border-top:3px solid #0d9488}
+      .um-kpi-group .um-kpi{min-height:112px}
       .um-factor-panel{margin-top:16px}
       .um-factor-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1fr) auto;gap:12px;align-items:end;margin:14px 0}
       .um-factor-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted,#64748b)}
@@ -351,7 +364,7 @@ function render() {
       ========================================= */
 
       @media(max-width: 900px) {
-        .um-grid {
+        .um-grid,.um-kpi-group-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 12px;
         }
@@ -370,7 +383,7 @@ function render() {
       ========================================= */
 
       @media(max-width: 480px) {
-        .um-grid {
+        .um-grid,.um-kpi-group-grid {
           grid-template-columns: 1fr;
           gap: 10px;
         }
@@ -608,83 +621,46 @@ function drawKpis() {
   const periodMeta =
     `${rows.length.toLocaleString('id-ID')} record pada periode terpilih`;
 
-  el.innerHTML = [
-
-    // =========================================
-    // BARIS 1 - PEMAKAIAN GAS (3 KARTU)
-    // =========================================
-
-    createKpi(
-      'Total Pemakaian Gas',
-      totalUsage,
-      'm³',
-      null,
-      periodMeta
-    ),
-
-    createKpi(
-      'Pemakaian Gas GD 6/7',
-      gd67UsageTotal,
-      'm³',
-      null,
-      periodMeta
-    ),
-
-    createKpi(
-      'Pemakaian Gas GD 4',
-      gd4UsageTotal,
-      'm³',
-      null,
-      periodMeta
-    ),
-
-    // =========================================
-    // BARIS 2 - MMBTU (3 KARTU)
-    // =========================================
-
-    createKpi(
-      'Total MMBTU',
-      totalMMBTU,
-      'MMBTU',
-      null,
-      'Akumulasi GD 6/7 + GD 4'
-    ),
-
-    createKpi(
-      'MMBTU GD 6/7',
-      gd67MMBTUTotal,
-      'MMBTU',
-      null,
-      'Akumulasi periode terpilih'
-    ),
-
-    createKpi(
-      'MMBTU GD 4',
-      gd4MMBTUTotal,
-      'MMBTU',
-      null,
-      'Akumulasi periode terpilih'
-    ),
-
-    // =========================================
-    // BARIS 3 - TEKANAN GAS (2 KARTU)
-    // =========================================
-
-    createKpi(
-      'Tekanan Gas GD 6/7',
-      gd67Pressure?.[PRS.prs1.pressure] ?? null,
-      'bar',
-      gd67Pressure
-    ),
-
-    createKpi(
-      'Tekanan Gas GD 4',
-      gd4Pressure?.[PRS.prs2.pressure] ?? null,
-      'bar',
-      gd4Pressure
-    )
-
+  const usageCards = [
+    createKpi('Total Pemakaian Gas', totalUsage, 'm³', null, periodMeta),
+    createKpi('Pemakaian Gas GD 6/7', gd67UsageTotal, 'm³', null, periodMeta),
+    createKpi('Pemakaian Gas GD 4', gd4UsageTotal, 'm³', null, periodMeta)
   ].join('');
+
+  const energyCards = [
+    createKpi('Total Energi Gas', totalMMBTU, 'MMBTU', null, 'Akumulasi PRS 1 + PRS 2'),
+    createKpi('Energi Gas GD 6/7', gd67MMBTUTotal, 'MMBTU', null, 'Akumulasi periode terpilih'),
+    createKpi('Energi Gas GD 4', gd4MMBTUTotal, 'MMBTU', null, 'Akumulasi periode terpilih')
+  ].join('');
+
+  const pressureCards = [
+    createKpi('Tekanan Gas GD 6/7', gd67Pressure?.[PRS.prs1.pressure] ?? null, 'bar', gd67Pressure),
+    createKpi('Tekanan Gas GD 4', gd4Pressure?.[PRS.prs2.pressure] ?? null, 'bar', gd4Pressure)
+  ].join('');
+
+  el.innerHTML = `
+    <section class="um-kpi-group usage">
+      <div class="um-kpi-group-head">
+        <span class="um-kpi-group-mark"></span>
+        <div><h3 class="um-kpi-group-title">PEMAKAIAN GAS</h3><p class="um-kpi-group-subtitle">Volume gas yang digunakan pada periode terpilih</p></div>
+      </div>
+      <div class="um-kpi-group-grid">${usageCards}</div>
+    </section>
+    <section class="um-kpi-group energy">
+      <div class="um-kpi-group-head">
+        <span class="um-kpi-group-mark"></span>
+        <div><h3 class="um-kpi-group-title">ENERGI GAS (MMBTU)</h3><p class="um-kpi-group-subtitle">Hasil konversi pemakaian gas berdasarkan faktor bulanan</p></div>
+      </div>
+      <div class="um-kpi-group-grid">${energyCards}</div>
+    </section>
+    <section class="um-kpi-group pressure">
+      <div class="um-kpi-group-head">
+        <span class="um-kpi-group-mark"></span>
+        <div><h3 class="um-kpi-group-title">TEKANAN GAS</h3><p class="um-kpi-group-subtitle">Tekanan aktual terakhir pada masing-masing PRS</p></div>
+      </div>
+      <div class="um-kpi-group-grid">${pressureCards}</div>
+    </section>
+  `;
 }
 
 // =====================================================
