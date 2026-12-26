@@ -244,12 +244,16 @@ function render() {
         gap: 14px;
         margin: 16px 0;
       }
-      .um-kpi-group{margin:18px 0 22px}
-      .um-kpi-group-head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
-      .um-kpi-group-mark{width:9px;height:28px;border-radius:8px;flex:0 0 9px}
-      .um-kpi-group-title{font-size:13px;font-weight:800;letter-spacing:.045em;color:var(--text,#1e293b);margin:0}
-      .um-kpi-group-subtitle{font-size:11px;color:var(--muted,#64748b);margin:2px 0 0}
-      .um-kpi-group-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+      /* KPI utama ditumpuk vertikal agar setiap kelompok memakai lebar dashboard penuh */
+      #umKpis.um-grid{display:block;margin:18px 0}
+      .um-kpi-group{display:block;width:100%;margin:0 0 26px}
+      .um-kpi-group:last-child{margin-bottom:18px}
+      .um-kpi-group-head{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+      .um-kpi-group-mark{width:8px;height:32px;border-radius:8px;flex:0 0 8px}
+      .um-kpi-group-title{font-size:13px;font-weight:800;letter-spacing:.045em;color:var(--text,#1e293b);margin:0;line-height:1.35}
+      .um-kpi-group-subtitle{font-size:11px;color:var(--muted,#64748b);margin:4px 0 0;line-height:1.45}
+      .um-kpi-group-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+      .um-kpi-group.pressure .um-kpi-group-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:calc((100% - 16px) * 2 / 3 + 16px)}
       .um-kpi-group.usage .um-kpi-group-mark{background:#2563eb}
       .um-kpi-group.energy .um-kpi-group-mark{background:#7c3aed}
       .um-kpi-group.pressure .um-kpi-group-mark{background:#0d9488}
@@ -318,6 +322,35 @@ function render() {
         line-height: 1.6;
       }
 
+      /* Spacing dan keterbacaan kartu KPI */
+      .um-kpi-group .um-kpi{
+        box-sizing:border-box;
+        min-height:126px;
+        padding:20px;
+        border-radius:14px;
+      }
+      .um-kpi-group .um-kpi small{
+        margin:0 0 12px;
+        font-size:12px;
+        line-height:1.45;
+        min-height:18px;
+      }
+      .um-kpi-group .um-kpi strong{
+        font-size:clamp(21px, 1.8vw, 26px);
+        line-height:1.25;
+        white-space:normal;
+        overflow-wrap:normal;
+        word-break:normal;
+      }
+      .um-kpi-group .um-kpi .unit{
+        font-size:12px;
+        white-space:nowrap;
+      }
+      .um-kpi-group .um-kpi .meta{
+        margin-top:12px;
+        line-height:1.5;
+      }
+
       /* =========================================
          FILTER TOOLBAR
       ========================================= */
@@ -368,6 +401,8 @@ function render() {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 12px;
         }
+        #umKpis.um-grid{display:block}
+        .um-kpi-group.pressure .um-kpi-group-grid{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr))}
 
         .um-kpi {
           padding: 15px;
@@ -387,6 +422,10 @@ function render() {
           grid-template-columns: 1fr;
           gap: 10px;
         }
+        .um-kpi-group{margin-bottom:22px}
+        .um-kpi-group-head{gap:10px;margin-bottom:12px}
+        .um-kpi-group.pressure .um-kpi-group-grid{grid-template-columns:1fr}
+        .um-kpi-group .um-kpi{min-height:0;padding:17px}
 
         .um-kpi {
           padding: 14px;
