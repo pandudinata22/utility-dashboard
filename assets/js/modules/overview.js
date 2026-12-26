@@ -210,8 +210,10 @@ function updateOverviewCostLabels() {
     if (heading) heading.textContent = 'Monthly Utility Cost & Consumption Trend';
     if (subtitle) {
         subtitle.textContent =
-            'Perbandingan total biaya listrik dan gas serta konsumsi air per bulan pada periode terpilih.';
+            'Perbandingan biaya listrik, biaya gas, dan konsumsi air per bulan. Gunakan filter grafik tersendiri untuk memilih rentang bulan.';
     }
+
+    ensureTrendControls();
 
     const titleMap = [
         ['.energy-card .trend-title b', 'Electricity Cost'],
@@ -229,6 +231,140 @@ function updateOverviewCostLabels() {
     if (energyUnit) energyUnit.textContent = 'Rp';
     if (gasUnit) gasUnit.textContent = 'Rp';
     if (waterUnit) waterUnit.textContent = 'm³';
+}
+
+
+// =====================================================
+// FILTER PERIODE GRAFIK BULANAN (TERPISAH DARI FILTER DASHBOARD)
+// Default: 12 bulan kalender terakhir termasuk bulan berjalan.
+// =====================================================
+
+let activeOverviewPeriodGetter = null;
+
+function currentMonthKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function defaultTrendRange() {
+    const end = new Date();
+    const start = new Date(end.getFullYear(), end.getMonth() - 11, 1);
+
+    return {
+        from: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
+        to: currentMonthKey()
+    };
+}
+
+function monthBoundary(month, end = false) {
+    if (!month || !/^\\d{4}-\\d{2}$/.test(month)) return null;
+
+    const [year, monthNumber] = month.split('-').map(Number);
+    const date = end
+        ? new Date(year, monthNumber, 0)
+        : new Date(year, monthNumber - 1, 1);
+
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function ensureTrendControls() {
+    const panel = document.querySelector('.trend-panel');
+    const grid = panel?.querySelector('.trend-grid');
+    if (!panel || !grid) return;
+
+    let controls = document.getElementById('overviewTrendFilters');
+
+    if (!controls) {
+        controls = document.createElement('div');
+        controls.id = 'overviewTrendFilters';
+        controls.style.cssText = [
+            'display:flex',
+            'align-items:end',
+            'flex-wrap:wrap',
+            'gap:10px',
+            'padding:12px 14px',
+            'margin:12px 0 14px',
+            'border:1px solid var(--border,#e2e8f0)',
+            'border-radius:10px',
+            'background:var(--surface,#f8fafc)'
+        ].join(';');
+
+        controls.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:5px">
+                <label for="overviewTrendFrom" style="font-size:11px;font-weight:700;color:var(--muted,#64748b)">DARI BULAN</label>
+                <input id="overviewTrendFrom" type="month" style="min-height:36px;padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:7px;background:var(--card,#fff);color:var(--text,#1e293b)">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px">
+                <label for="overviewTrendTo" style="font-size:11px;font-weight:700;color:var(--muted,#64748b)">SAMPAI BULAN</label>
+                <input id="overviewTrendTo" type="month" style="min-height:36px;padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:7px;background:var(--card,#fff);color:var(--text,#1e293b)">
+            </div>
+            <button id="overviewTrendApply" type="button" class="btn-primary" style="min-height:36px">Terapkan Periode Grafik</button>
+            <button id="overviewTrendReset" type="button" class="btn-light" style="min-height:36px">12 Bulan Terakhir</button>
+            <span id="overviewTrendRangeNote" style="font-size:11px;color:var(--muted,#64748b);padding-bottom:9px">Grafik memiliki periode mandiri.</span>
+        `;
+
+        grid.parentNode.insertBefore(controls, grid);
+    }
+
+    const fromInput = document.getElementById('overviewTrendFrom');
+    const toInput = document.getElementById('overviewTrendTo');
+
+    if (!fromInput.value || !toInput.value) {
+        const range = defaultTrendRange();
+        fromInput.value = range.from;
+        toInput.value = range.to;
+    }
+
+    const apply = () => {
+        const from = fromInput.value;
+        const to = toInput.value;
+
+        if (!from || !to) {
+            const note = document.getElementById('overviewTrendRangeNote');
+            if (note) note.textContent = 'Pilih bulan awal dan akhir terlebih dahulu.';
+            return;
+        }
+
+        if (from > to) {
+            const note = document.getElementById('overviewTrendRangeNote');
+            if (note) note.textContent = 'Bulan awal tidak boleh melewati bulan akhir.';
+            return;
+        }
+
+        if (typeof activeOverviewPeriodGetter === 'function') {
+            refreshOverview(activeOverviewPeriodGetter);
+        }
+    };
+
+    document.getElementById('overviewTrendApply').onclick = apply;
+    document.getElementById('overviewTrendReset').onclick = () => {
+        const range = defaultTrendRange();
+        fromInput.value = range.from;
+        toInput.value = range.to;
+        apply();
+    };
+
+    const note = document.getElementById('overviewTrendRangeNote');
+    if (note) {
+        note.textContent = `Periode grafik: ${monthLabel(fromInput.value)} – ${monthLabel(toInput.value)}. Tidak mengikuti filter tanggal dashboard.`;
+    }
+}
+
+function getTrendDateRange() {
+    const range = defaultTrendRange();
+    const fromMonth = document.getElementById('overviewTrendFrom')?.value || range.from;
+    const toMonth = document.getElementById('overviewTrendTo')?.value || range.to;
+
+    if (fromMonth > toMonth) {
+        throw new Error('Periode grafik tidak valid: bulan awal melewati bulan akhir.');
+    }
+
+    return {
+        from: monthBoundary(fromMonth, false),
+        to: monthBoundary(toMonth, true),
+        fromMonth,
+        toMonth
+    };
 }
 
 function defaults() {
@@ -734,6 +870,7 @@ function picRows(rows) {
 // ======================================================
 
 export async function refreshOverview(getPeriod) {
+    activeOverviewPeriodGetter = getPeriod;
     const { from, to } = getPeriod();
 
     if (from && to && from > to) {
@@ -745,6 +882,7 @@ export async function refreshOverview(getPeriod) {
     try {
         status('Menghubungkan Supabase…');
         updateOverviewCostLabels();
+        ensureTrendControls();
 
         await checkConnection();
 
@@ -762,12 +900,29 @@ export async function refreshOverview(getPeriod) {
         if (from) energyQuery = energyQuery.gte('tanggal', from);
         if (to) energyQuery = energyQuery.lte('tanggal', to);
 
+        // Data grafik memakai filter bulan sendiri, tidak memakai from/to dashboard.
+        const trendRange = getTrendDateRange();
+
+        let trendEnergyQuery = db
+            .from('energi')
+            .select(
+                'tanggal,pakai_147_wbp,pakai_147_lwbp,' +
+                'pakai_197_wbp,pakai_197_lwbp,' +
+                'pakai_555_wbp,pakai_555_lwbp'
+            )
+            .gte('tanggal', trendRange.from)
+            .lte('tanggal', trendRange.to)
+            .order('tanggal', { ascending: true });
+
         const [
             counts,
             energyRawResult,
             gas,
             water,
             gasFactorsResult,
+            trendEnergyRawResult,
+            trendGas,
+            trendWater,
             fresh,
             limits,
             latest,
@@ -787,6 +942,9 @@ export async function refreshOverview(getPeriod) {
             db.from('gas_mmbtu_factor')
                 .select('bulan,faktor_mmbtu')
                 .order('bulan', { ascending: true }),
+            trendEnergyQuery,
+            fetchView('v_gas_harian', trendRange.from, trendRange.to),
+            fetchView('v_air_harian', trendRange.from, trendRange.to),
             fetchFreshness(),
             fetchMasterLimits(),
             fetchAllLatestMonitoring(),
@@ -806,20 +964,16 @@ export async function refreshOverview(getPeriod) {
             );
         }
 
+        if (trendEnergyRawResult.error) {
+            throw new Error(
+                `Baca data tren listrik: ${trendEnergyRawResult.error.message}`
+            );
+        }
+
         const energyRaw = energyRawResult.data || [];
         const gasRows = gas || [];
         const waterRows = water || [];
         const gasFactors = gasFactorsResult.data || [];
-
-        const energyMonthlyCost = groupMonthly(
-            energyRaw,
-            calculateEnergyCostRow
-        );
-
-        const gasMonthlyCost = buildMonthlyGasCost(
-            gasRows,
-            gasFactors
-        );
 
         // Total periode untuk KPI mengikuti filter tanggal aktif.
         const totals = {
@@ -827,17 +981,40 @@ export async function refreshOverview(getPeriod) {
                 (total, record) => total + calculateEnergyCostRow(record),
                 0
             ),
-            gasCost: gasMonthlyCost.reduce(
+            gasCost: buildMonthlyGasCost(
+                gasRows,
+                gasFactors
+            ).reduce(
                 (total, record) => total + record.total_pakai,
                 0
             ),
             water: sum(waterRows)
         };
 
+        const trendEnergyRows = trendEnergyRawResult.data || [];
+        const trendGasRows = trendGas || [];
+        const trendWaterRows = trendWater || [];
+
+        const energyMonthlyCost = groupMonthly(
+            trendEnergyRows,
+            calculateEnergyCostRow
+        );
+
+        const gasMonthlyCost = buildMonthlyGasCost(
+            trendGasRows,
+            gasFactors
+        );
+
         const waterMonthly = groupMonthly(
-            waterRows,
+            trendWaterRows,
             record => Number(record.total_pakai) || 0
         );
+
+        const trendNote = document.getElementById('overviewTrendRangeNote');
+        if (trendNote) {
+            trendNote.textContent =
+                `Periode grafik: ${monthLabel(trendRange.fromMonth)} – ${monthLabel(trendRange.toMonth)}. Filter ini terpisah dari tanggal dashboard.`;
+        }
 
         const latestMap = new Map(
             latest.map(x => [x.table, x])
