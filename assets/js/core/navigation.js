@@ -17,6 +17,7 @@ const pageMeta = {
   'pm-execution':["PM Execution","Pencatatan pelaksanaan dan temuan pekerjaan PM."],
   'pm-history':["PM History","Riwayat pelaksanaan Preventive Maintenance."],
   'pm-analytics':["PM Analytics","Analisis status dan pencapaian program PM."],
+  'pm-inventory':["Sparepart & Inventory","Monitoring saldo, barang masuk, kesiapan material PM, dan riwayat transaksi stok."],
   input:["Form Input","Pusat input data monitoring utility."], explorer:["Data Explorer","Pencarian dan pemeriksaan data monitoring."],
   import:["Import Data","Import data historis menggunakan template yang tervalidasi."], history:["Import History","Riwayat proses import data."],
   master_pic:["Master PIC","Referensi person in charge."], master_unit:["Master Unit","Referensi unit/lokasi monitoring."], master_batas:["Batas Parameter","Rentang validasi, warning, dan critical."], master_meter:["Master Meter","Konfigurasi pembacaan dan perhitungan meter."], utility_maps:["Utility Maps","Peta interaktif distribusi utilitas khusus Gedung 6."]
