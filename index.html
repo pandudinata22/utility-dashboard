@@ -23,29 +23,32 @@
     <div class="nav-group"><p>EQUIPMENT MONITORING</p>
       <button class="nav-link" data-page="kompresor"><span>◉</span>Compressor</button><button class="nav-link" data-page="n2_generator"><span>◉</span>N2 Generator</button><button class="nav-link" data-page="boiler"><span>♨</span>Boiler</button><button class="nav-link" data-page="wtp"><span>≈</span>WTP</button><button class="nav-link" data-page="lvmdp"><span>ϟ</span>LVMDP</button>
     </div>
-    <div class="nav-group"><p>PREVENTIVE MAINTENANCE</p><button class="nav-link" data-page="pm-task-management"><span>⚙</span>Compressor Task Management</button></div>
     <div class="nav-group"><p>RESOURCE MONITORING</p><button class="nav-link" data-page="energi"><span>ϟ</span>Energy</button><button class="nav-link" data-page="gas"><span>◌</span>Gas</button><button class="nav-link" data-page="air"><span>≈</span>Water</button></div>
 <div class="nav-group">
   <p>OPERATIONAL MONITORING</p>
-  
+
   <button class="nav-link" data-page="chemical-stock">
-    <span>🧪</span>Chemical Stock
+    <span>◈</span>Chemical Stock
   </button>
-
   <button class="nav-link" data-page="work-order">
-    <span>🔧</span>Work Order
+    <span>⌁</span>Work Order
   </button>
-
   <button class="nav-link" data-page="project-management">
-    <span>📊</span>Project Management
+    <span>▤</span>Project Management
   </button>
-
-
   <button class="nav-link" data-page="kebersihan">
-    <span>✨</span>Area Cleanliness
+    <span>◇</span>Area Cleanliness
   </button>
 
-
+  <button class="nav-link nav-parent" id="pmNavToggle" type="button" aria-expanded="true" aria-controls="pmSubnav">
+    <span>⚙</span>Preventive Maintenance
+    <span class="nav-chevron" aria-hidden="true">⌄</span>
+  </button>
+  <div class="nav-submenu" id="pmSubnav">
+    <button class="nav-link nav-child" data-page="pm-task-management">
+      <span class="nav-child-marker">—</span>Task Management
+    </button>
+  </div>
 </div>
    <div class="nav-group">
     <p>DATA MANAGEMENT</p>
