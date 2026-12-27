@@ -286,7 +286,7 @@ export async function refreshPmTaskManagement() {
         const updated = await db.from('pm_task_master').update(payload).eq('id', task.id);
         if (updated.error) throw updated.error;
       } else {
-        payload.task_code = `PM-${Date.now()}`;
+        payload.task_code = await generateTaskCode(unitId);
         const inserted = await db.from('pm_task_master').insert(payload).select('id').single();
         if (inserted.error) throw inserted.error;
         taskId = inserted.data.id;
@@ -314,24 +314,55 @@ export async function refreshPmTaskManagement() {
     });
   }
 
+  async function generateTaskCode(unitId) {
+    const unit = getUnit(unitId);
+    if (!unit) throw new Error('Unit tidak ditemukan untuk membuat Task Code.');
+    const knownPrefixes = {
+      COMPRESSOR: 'CMP', N2: 'N2', N2_GENERATOR: 'N2', WTP: 'WTP',
+      BOILER: 'BLR', AC: 'AC', TANDON: 'TDN',
+      COOLING_TOWER: 'CT', CHILLER: 'CHL'
+    };
+    const normalized = String(unit.unit_code || '').trim().toUpperCase();
+    const prefix = knownPrefixes[normalized] || normalized.replace(/[^A-Z0-9]+/g, '').slice(0, 5);
+    if (!prefix) throw new Error('Kode Unit belum tersedia. Lengkapi kode Unit terlebih dahulu.');
+
+    // Ambil kode dengan prefix yang sama, lalu lanjutkan nomor terbesar.
+    const { data, error } = await db.from('pm_task_master')
+      .select('task_code').like('task_code', `${prefix}-%`);
+    if (error) throw error;
+    const maxNumber = (data || []).reduce((max, row) => {
+      const match = String(row.task_code || '').match(new RegExp(`^${prefix}-(\d+)$`));
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    return `${prefix}-${String(maxNumber + 1).padStart(3, '0')}`;
+  }
+
   async function deleteTask(id) {
     const task = state.tasks.find(row => String(row.id) === String(id));
     if (!task) return;
-    const linked = state.assignments.some(row => row.task_id === task.id);
-    const message = linked
-      ? `Task “${task.task_title}” memiliki assignment. Task dan assignment akan dinonaktifkan agar relasi tetap aman. Lanjutkan?`
-      : `Hapus task “${task.task_title}” secara permanen?`;
-    if (!window.confirm(message)) return;
-    let result;
-    if (linked) {
-      result = await db.from('pm_task_master').update({ active: false, updated_at: new Date().toISOString() }).eq('id', task.id);
-      if (!result.error) result = await db.from('pm_task_assignments').update({ active: false, updated_at: new Date().toISOString() }).eq('task_id', task.id);
-    } else {
-      result = await db.from('pm_task_master').delete().eq('id', task.id);
+    if (task.active !== false) {
+      toast('Nonaktifkan task terlebih dahulu sebelum menghapusnya.', true);
+      return;
     }
-    if (result.error) { toast(result.error.message, true); return; }
+
+    if (!window.confirm(`Hapus permanen task Inactive “${task.task_title}” beserta assignment, checklist, material, dan version history-nya? Tindakan ini tidak dapat dibatalkan.`)) return;
+
+    // Hapus seluruh data turunan terlebih dahulu agar foreign key tidak menghalangi.
+    // Berlaku hanya setelah task dipastikan Inactive.
+    const childDeletes = await Promise.all([
+      db.from('pm_task_checklists').delete().eq('task_id', task.id),
+      db.from('pm_task_materials').delete().eq('task_id', task.id),
+      db.from('pm_task_versions').delete().eq('task_id', task.id),
+      db.from('pm_task_assignments').delete().eq('task_id', task.id)
+    ]);
+    const childError = childDeletes.find(item => item.error);
+    if (childError) { toast(`Gagal menghapus data terkait: ${childError.error.message}`, true); return; }
+
+    const taskDelete = await db.from('pm_task_master').delete().eq('id', task.id);
+    if (taskDelete.error) { toast(taskDelete.error.message, true); return; }
+
     await loadAll();
-    toast(linked ? 'Task dinonaktifkan karena masih memiliki assignment.' : 'Task berhasil dihapus.');
+    toast('Task Inactive dan assignment-nya berhasil dihapus.');
   }
 
   await loadAll();
