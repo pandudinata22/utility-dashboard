@@ -286,9 +286,20 @@ export async function refreshPmTaskManagement() {
         const updated = await db.from('pm_task_master').update(payload).eq('id', task.id);
         if (updated.error) throw updated.error;
       } else {
-        payload.task_code = await generateTaskCode(unitId);
-        const inserted = await db.from('pm_task_master').insert(payload).select('id').single();
-        if (inserted.error) throw inserted.error;
+        // Retry if another public user creates a task with the same next code
+        // at nearly the same time. The unique constraint remains the final guard.
+        let inserted = null;
+        let lastError = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          payload.task_code = await generateTaskCode(unitId);
+          inserted = await db.from('pm_task_master').insert(payload).select('id').single();
+          if (!inserted.error) break;
+          lastError = inserted.error;
+          if (inserted.error.code !== '23505' || !String(inserted.error.message || '').includes('task_code')) {
+            throw inserted.error;
+          }
+        }
+        if (!inserted || inserted.error) throw lastError || new Error('Gagal membuat Task Code unik. Silakan coba kembali.');
         taskId = inserted.data.id;
       }
 
@@ -326,12 +337,12 @@ export async function refreshPmTaskManagement() {
     const prefix = knownPrefixes[normalized] || normalized.replace(/[^A-Z0-9]+/g, '').slice(0, 5);
     if (!prefix) throw new Error('Kode Unit belum tersedia. Lengkapi kode Unit terlebih dahulu.');
 
-    // Ambil kode dengan prefix yang sama, lalu lanjutkan nomor terbesar.
+    // Ambil kode dari seluruh task (Active maupun Inactive), lalu lanjutkan nomor terbesar. Task yang dihapus permanen tidak dapat dipakai ulang bila nomor terbesar lain masih ada; untuk jaminan mutlak lintas penghapusan gunakan sequence/RPC database.
     const { data, error } = await db.from('pm_task_master')
       .select('task_code').like('task_code', `${prefix}-%`);
     if (error) throw error;
     const maxNumber = (data || []).reduce((max, row) => {
-      const match = String(row.task_code || '').match(new RegExp(`^${prefix}-(\d+)$`));
+      const match = String(row.task_code || '').match(new RegExp(`^${prefix}-(\\d+)$`));
       return match ? Math.max(max, Number(match[1])) : max;
     }, 0);
     return `${prefix}-${String(maxNumber + 1).padStart(3, '0')}`;
