@@ -62,7 +62,7 @@ export async function load(){
  await loadRhRates(c);
 }
 export function page(root,title,desc,body){
- const tabs=[['pm-dashboard','Dashboard'],['pm-schedule','Schedule'],['pm-execution','Execution'],['pm-history','History'],['pm-analytics','Analytics'],['pm-task','Task Management'],['pm-notifications','Notification Center']];
+ const tabs=[['pm-dashboard','Dashboard'],['pm-schedule','Schedule'],['pm-execution','Execution'],['pm-history','History'],['pm-analytics','Analytics'],['pm-task','Task Management'],['pm-inventory','Sparepart & Inventory'],['pm-notifications','Notification Center']];
  root.innerHTML=`<div class="pmx-wrap"><header class="pmx-hero"><div><span>UTILITY ENGINEERING · MAINTENANCE</span><h2>${title}</h2><p>${desc}</p></div><button class="pmx-refresh" id="pmRefresh">↻ Refresh Data</button></header><nav class="pmx-tabs" aria-label="Navigasi Preventive Maintenance">${tabs.map(([k,n])=>`<button type="button" data-pm-page="${k}" class="${(location.hash||'#pm-dashboard')==='#'+k?'active':''}">${n}</button>`).join('')}</nav>${body}</div>`;
  root.querySelector('#pmRefresh')?.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('pm:refresh')));
  root.querySelectorAll('[data-pm-page]').forEach(b=>b.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('pm:navigate',{detail:b.dataset.pmPage}))));
