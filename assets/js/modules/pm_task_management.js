@@ -35,7 +35,7 @@ export async function refreshPmTaskManagement() {
       <div id="pmToast" class="pm-toast" role="status" aria-live="polite"></div>
     </section>`;
 
-  const state = { units: [], equipment: [], tasks: [], assignments: [] };
+  const state = { units: [], equipment: [], tasks: [], assignments: [], page: 1, pageSize: 10 };
   const content = root.querySelector('#pmWorkspaceContent');
   const modal = root.querySelector('#pmWorkspaceModal');
   const toastEl = root.querySelector('#pmToast');
@@ -89,6 +89,7 @@ export async function refreshPmTaskManagement() {
         <div class="pm-list-filters pm-list-filters-v2">
           <input id="pmTaskSearch" type="search" placeholder="Cari nama task, unit, atau equipment…" aria-label="Cari task">
           <select id="pmTaskUnit"><option value="">Semua Unit</option>${state.units.map(unit => `<option value="${esc(unit.id)}">${esc(unit.unit_name)}</option>`).join('')}</select>
+          <select id="pmTaskSubEquipment"><option value="">Semua Sub-equipment</option></select>
           <select id="pmTaskCategory"><option value="">Semua kategori</option><option value="IR">IR · Inspection</option><option value="TBM">TBM · Time Based Maintenance</option><option value="CBM">CBM · Condition Based Maintenance</option></select>
           <select id="pmTaskStatus"><option value="true">Active</option><option value="false">Inactive</option><option value="all">Semua status</option></select>
         </div>
@@ -96,22 +97,64 @@ export async function refreshPmTaskManagement() {
           <thead><tr><th>MASTER TASK</th><th>UNIT</th><th>SUB-EQUIPMENT</th><th>KATEGORI</th><th>FREKUENSI</th><th>EQUIPMENT</th><th>STATUS</th><th class="pm-action-col">AKSI</th></tr></thead>
           <tbody id="pmTaskRows"></tbody>
         </table></div>
+        <div class="pm-pagination" id="pmTaskPagination" aria-label="Navigasi halaman"></div>
         <div class="pm-table-foot"><span id="pmTaskCount"></span><span><i></i> Data tersimpan di Supabase</span></div>
       </section>`;
 
     const rows = content.querySelector('#pmTaskRows');
+    const unitFilter = content.querySelector('#pmTaskUnit');
+    const subEquipmentFilter = content.querySelector('#pmTaskSubEquipment');
+    const pagination = content.querySelector('#pmTaskPagination');
+
+    const updateSubEquipmentOptions = (preserve = true) => {
+      const previous = preserve ? subEquipmentFilter.value : '';
+      const selectedUnit = unitFilter.value;
+      const values = [...new Set(state.tasks
+        .filter(task => {
+          if (!selectedUnit) return true;
+          return assignedEquipment(task.id).some(item => String(item.unit_id) === String(selectedUnit));
+        })
+        .map(task => String(task.sub_equipment || '').trim())
+        .filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+      subEquipmentFilter.innerHTML = '<option value="">Semua Sub-equipment</option>' +
+        values.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
+      if (values.includes(previous)) subEquipmentFilter.value = previous;
+    };
+
+    const pageButtons = (totalPages) => {
+      if (totalPages <= 1) return '';
+      const current = state.page;
+      const pages = new Set([1, totalPages, current - 1, current, current + 1]);
+      for (let n = Math.max(1, current - 2); n <= Math.min(totalPages, current + 2); n++) pages.add(n);
+      const ordered = [...pages].filter(n => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+      let html = `<button type="button" data-page="${Math.max(1, current - 1)}" ${current === 1 ? 'disabled' : ''} aria-label="Halaman sebelumnya">‹</button>`;
+      let previous = 0;
+      ordered.forEach(n => {
+        if (previous && n - previous > 1) html += '<span class="pm-page-ellipsis">…</span>';
+        html += `<button type="button" data-page="${n}" class="${n === current ? 'active' : ''}" ${n === current ? 'aria-current="page"' : ''}>${n}</button>`;
+        previous = n;
+      });
+      html += `<button type="button" data-page="${Math.min(totalPages, current + 1)}" ${current === totalPages ? 'disabled' : ''} aria-label="Halaman berikutnya">›</button>`;
+      return html;
+    };
+
     const draw = () => {
       const query = content.querySelector('#pmTaskSearch').value.trim().toLowerCase();
-      const unitId = content.querySelector('#pmTaskUnit').value;
+      const unitId = unitFilter.value;
+      const subEquipment = subEquipmentFilter.value;
       const category = content.querySelector('#pmTaskCategory').value;
       const status = content.querySelector('#pmTaskStatus').value;
       const filtered = state.tasks.filter(task => {
         const equipment = assignedEquipment(task.id);
         const unitIds = [...new Set(equipment.map(item => String(item.unit_id)))];
         const haystack = `${task.task_title} ${task.task_code} ${task.sub_equipment || ''} ${task.description || ''} ${equipment.map(item => item.equipment_name).join(' ')}`.toLowerCase();
-        return (!query || haystack.includes(query)) && (!unitId || unitIds.includes(String(unitId))) && (!category || task.category === category) && (status === 'all' || String(task.active !== false) === status);
+        return (!query || haystack.includes(query)) && (!unitId || unitIds.includes(String(unitId))) && (!subEquipment || String(task.sub_equipment || '').trim() === subEquipment) && (!category || task.category === category) && (status === 'all' || String(task.active !== false) === status);
       });
-      rows.innerHTML = filtered.length ? filtered.map(task => {
+      const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+      state.page = Math.min(Math.max(1, state.page), totalPages);
+      const start = (state.page - 1) * state.pageSize;
+      const pageRows = filtered.slice(start, start + state.pageSize);
+      rows.innerHTML = pageRows.length ? pageRows.map(task => {
         const equipment = assignedEquipment(task.id);
         const units = [...new Set(equipment.map(item => getUnit(item.unit_id)?.unit_name).filter(Boolean))];
         const pills = equipment.slice(0, 3).map(item => `<span title="${esc(item.equipment_name)}">${esc(item.equipment_name)}</span>`).join('');
@@ -127,11 +170,24 @@ export async function refreshPmTaskManagement() {
           <td class="pm-action-col"><div class="pm-row-actions"><button class="pm-icon-action" data-edit-task="${esc(task.id)}" title="Edit task" aria-label="Edit ${esc(task.task_title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="pm-icon-action danger" data-delete-task="${esc(task.id)}" title="Hapus task" aria-label="Hapus ${esc(task.task_title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button></div></td>
         </tr>`;
       }).join('') : '<tr><td colspan="8" class="pm-empty">Tidak ada Master Task sesuai filter.</td></tr>';
-      content.querySelector('#pmTaskCount').textContent = `Menampilkan ${filtered.length} dari ${state.tasks.length} Master Task`;
+      content.querySelector('#pmTaskCount').textContent = filtered.length
+        ? `Menampilkan ${start + 1}–${Math.min(start + state.pageSize, filtered.length)} dari ${filtered.length} Master Task (total ${state.tasks.length})`
+        : `Menampilkan 0 dari ${state.tasks.length} Master Task`;
+      pagination.innerHTML = pageButtons(totalPages);
+      pagination.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => {
+        if (button.disabled) return;
+        state.page = Number(button.dataset.page);
+        draw();
+      }));
       rows.querySelectorAll('[data-edit-task]').forEach(button => button.addEventListener('click', () => openTask(state.tasks.find(task => String(task.id) === button.dataset.editTask))));
       rows.querySelectorAll('[data-delete-task]').forEach(button => button.addEventListener('click', () => deleteTask(button.dataset.deleteTask)));
     };
-    ['pmTaskSearch', 'pmTaskUnit', 'pmTaskCategory', 'pmTaskStatus'].forEach(id => content.querySelector('#' + id).addEventListener(id === 'pmTaskSearch' ? 'input' : 'change', draw));
+    ['pmTaskSearch', 'pmTaskUnit', 'pmTaskSubEquipment', 'pmTaskCategory', 'pmTaskStatus'].forEach(id => content.querySelector('#' + id).addEventListener(id === 'pmTaskSearch' ? 'input' : 'change', event => {
+      if (id === 'pmTaskUnit') updateSubEquipmentOptions(false);
+      state.page = 1;
+      draw();
+    }));
+    updateSubEquipmentOptions(false);
     content.querySelector('#pmAddTask').addEventListener('click', () => openTask());
     draw();
   }
@@ -286,20 +342,9 @@ export async function refreshPmTaskManagement() {
         const updated = await db.from('pm_task_master').update(payload).eq('id', task.id);
         if (updated.error) throw updated.error;
       } else {
-        // Retry if another public user creates a task with the same next code
-        // at nearly the same time. The unique constraint remains the final guard.
-        let inserted = null;
-        let lastError = null;
-        for (let attempt = 0; attempt < 5; attempt++) {
-          payload.task_code = await generateTaskCode(unitId);
-          inserted = await db.from('pm_task_master').insert(payload).select('id').single();
-          if (!inserted.error) break;
-          lastError = inserted.error;
-          if (inserted.error.code !== '23505' || !String(inserted.error.message || '').includes('task_code')) {
-            throw inserted.error;
-          }
-        }
-        if (!inserted || inserted.error) throw lastError || new Error('Gagal membuat Task Code unik. Silakan coba kembali.');
+        payload.task_code = await generateTaskCode(unitId);
+        const inserted = await db.from('pm_task_master').insert(payload).select('id').single();
+        if (inserted.error) throw inserted.error;
         taskId = inserted.data.id;
       }
 
@@ -337,12 +382,12 @@ export async function refreshPmTaskManagement() {
     const prefix = knownPrefixes[normalized] || normalized.replace(/[^A-Z0-9]+/g, '').slice(0, 5);
     if (!prefix) throw new Error('Kode Unit belum tersedia. Lengkapi kode Unit terlebih dahulu.');
 
-    // Ambil kode dari seluruh task (Active maupun Inactive), lalu lanjutkan nomor terbesar. Task yang dihapus permanen tidak dapat dipakai ulang bila nomor terbesar lain masih ada; untuk jaminan mutlak lintas penghapusan gunakan sequence/RPC database.
+    // Ambil kode dengan prefix yang sama, lalu lanjutkan nomor terbesar.
     const { data, error } = await db.from('pm_task_master')
       .select('task_code').like('task_code', `${prefix}-%`);
     if (error) throw error;
     const maxNumber = (data || []).reduce((max, row) => {
-      const match = String(row.task_code || '').match(new RegExp(`^${prefix}-(\\d+)$`));
+      const match = String(row.task_code || '').match(new RegExp(`^${prefix}-(\d+)$`));
       return match ? Math.max(max, Number(match[1])) : max;
     }, 0);
     return `${prefix}-${String(maxNumber + 1).padStart(3, '0')}`;
