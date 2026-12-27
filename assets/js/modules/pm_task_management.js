@@ -1,3 +1,4 @@
+import { refreshPmSchedule } from './pm_schedule.js';
 import { getClient } from '../services/supabase-client.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -23,7 +24,7 @@ export async function refreshPmTaskManagement() {
       </header>
 
       <nav class="pm-module-tabs" aria-label="Navigasi Preventive Maintenance">
-        <button type="button" class="pm-module-tab" disabled title="Akan dikembangkan pada tahap berikutnya">PM Schedule <small>Coming soon</small></button>
+        <button type="button" class="pm-module-tab" id="pmOpenSchedule">PM Schedule</button>
         <button type="button" class="pm-module-tab" disabled title="Akan dikembangkan pada tahap berikutnya">Punctuality <small>Coming soon</small></button>
         <button type="button" class="pm-module-tab active" aria-current="page">Task Management</button>
       </nav>
@@ -34,6 +35,8 @@ export async function refreshPmTaskManagement() {
       <div id="pmWorkspaceModal" class="pm-task-modal" aria-hidden="true"></div>
       <div id="pmToast" class="pm-toast" role="status" aria-live="polite"></div>
     </section>`;
+
+  root.querySelector('#pmOpenSchedule').addEventListener('click', refreshPmSchedule);
 
   const state = { units: [], equipment: [], tasks: [], assignments: [], page: 1, pageSize: 10 };
   const content = root.querySelector('#pmWorkspaceContent');
