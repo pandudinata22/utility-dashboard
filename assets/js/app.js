@@ -42,7 +42,7 @@ const refreshers = {
   'chemical-stock': refreshChemicalStock,
   'work-order': refreshWorkOrder,
   'project-management': refreshProjectManagement,
-  'pm-task-management': refreshPmTaskManagement
+  'preventive-maintenance': refreshPmTaskManagement
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
@@ -76,7 +76,7 @@ function navigate(key) {
   // Filter periode hanya digunakan pada halaman monitoring dan overview.
   const periodFilter = document.querySelector('.filter-bar');
   if (periodFilter) {
-    const hidePeriod = ['master_batas', 'utility_maps', 'work-order', 'project-management', 'pm-task-management'].includes(key);
+    const hidePeriod = ['master_batas', 'utility_maps', 'work-order', 'project-management', 'preventive-maintenance'].includes(key);
     periodFilter.style.display = hidePeriod ? 'none' : '';
     periodFilter.hidden = hidePeriod;
   }
