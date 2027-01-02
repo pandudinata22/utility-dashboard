@@ -476,3 +476,41 @@
 .pm-schedule-horizontal .pm-hcal-group-label{position:relative;z-index:1}
 .pm-schedule-horizontal .pm-hcal-task-label{background:#fff}
 .pm-schedule-horizontal .pm-hcal-track{background-color:#fff}
+
+
+/* PM Schedule V7: sticky schedule heading, aligned status summaries, due-colored today guide */
+.pm-schedule-horizontal .pm-hcal-toolbar{
+  position:sticky;
+  top:0;
+  z-index:20;
+  background:#fff;
+  padding:12px 14px 10px;
+  margin:0 -2px 12px;
+  border-bottom:1px solid #e7edf3;
+  box-shadow:0 3px 10px rgba(23,45,70,.07);
+}
+.pm-schedule-horizontal .pm-hcal-toolbar>div:first-child{min-width:240px}
+.pm-schedule-horizontal .pm-hcal-toolbar .pm-horizon-control{align-self:center}
+.pm-schedule-horizontal .pm-hcal-group-summary{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  flex-wrap:wrap;
+  min-width:0;
+}
+.pm-schedule-horizontal .pm-hcal-group-summary i{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  line-height:1.2;
+  min-height:20px;
+  padding:3px 8px;
+  white-space:nowrap;
+  text-align:center;
+}
+.pm-schedule-horizontal .pm-hcal-unit-header>em{flex:0 0 auto}
+.pm-schedule-horizontal .pm-hcal-board:before{
+  border-left:2px dashed #d97706!important;
+  opacity:.9;
+}
