@@ -10,6 +10,30 @@ const freq = task => task.frequency_type==='RUNNING_HOUR' ? `${fmtNum(task.frequ
 const isCalendar = task => ['DAY','WEEK','MONTH','YEAR'].includes(task.frequency_type);
 const stamp = row => row.waktu_submit || `${row.tanggal || ''}T${row.jam || '00:00:00'}`;
 const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+const equipmentDisplayName = name => {
+ const key=normalize(name);
+ const aliases={
+  'aircompressor01gd6':'Compressor GD 6',
+  'aircompressor02gd7':'Compressor GD 7.1',
+  'aircompressor03gd7':'Compressor GD 7.2',
+  'aircompressor04gd4':'Compressor GD 4',
+  'n2generator01gd4':'N2 Line 1 GD 4',
+  'n2generator01gd6':'N2 Line 1 GD 6',
+  'n2generator02gd4':'N2 Line 2 GD 4',
+  'n2generator02gd6':'N2 Line 2 GD 6',
+  'indooroutdoor':'AC',
+  'luardandalam':'Tandon'
+ };
+ if(aliases[key]) return aliases[key];
+ if(/^ctgd[46]$/.test(key)) return 'Cooling Tower';
+ return name;
+};
+const equipmentSubLabel = name => {
+ const key=normalize(name);
+ if(key==='ctgd4') return 'CT GD 4';
+ if(key==='ctgd6') return 'CT GD 6';
+ return '';
+};
 
 function matchRhSeries(equipmentName, compressorRows, n2Rows) {
   const name = normalize(equipmentName);
@@ -102,7 +126,7 @@ export async function refreshPmSchedule() {
  const rows=assignments.map(a=>{const task=tasks.find(t=>String(t.id)===String(a.task_id));const eq=equipment.find(e=>String(e.id)===String(a.pm_equipment_id));const cfg=schedules.find(s=>String(s.assignment_id)===String(a.id));return task&&eq?{a,task,eq,cfg,unit:unitOf(eq)}:null;}).filter(Boolean);
  const rhFor = row => matchRhSeries(row.eq.equipment_name,compressorRows,n2Rows);
  const today=new Date();today.setHours(0,0,0,0);
- let range=90,category='ALL',unitFilter='ALL',equipmentFilter='ALL';
+ let range=180,category='ALL',unitFilter='ALL',equipmentFilter='ALL';
  const calendarDate=row=>row.cfg?.next_due_date||row.cfg?.first_due_date||null;
  const calendarDates=row=>{
    const anchor=parseDate(row.cfg?.first_due_date||row.cfg?.next_due_date);
@@ -132,7 +156,7 @@ export async function refreshPmSchedule() {
    const cal=isCalendar(row.task), rh=rhFor(row), last=rh.latest, avg=rh.avgDaily;
    const target=last?last.rh+Number(row.task.frequency_value||0):null;
    const estimate=rhDate(row), status=statusFor(dueDate(row));
-   modal.innerHTML=`<div class="pm-schedule-dialog pm-schedule-dialog-modern pm-schedule-dialog-v2"><div class="pm-dialog-head"><div><span class="pm-section-eyebrow">TASK SCHEDULE DETAIL</span><h3>${esc(row.task.task_title)}</h3><p>${esc(row.eq.equipment_name)} · ${esc(row.unit?.unit_name||'')}</p></div><button type="button" class="pm-dialog-close" data-close aria-label="Tutup">×</button></div>
+   modal.innerHTML=`<div class="pm-schedule-dialog pm-schedule-dialog-modern pm-schedule-dialog-v2"><div class="pm-dialog-head"><div><span class="pm-section-eyebrow">TASK SCHEDULE DETAIL</span><h3>${esc(row.task.task_title)}</h3><p>${esc(equipmentDisplayName(row.eq.equipment_name))}${equipmentSubLabel(row.eq.equipment_name)?` · ${esc(equipmentSubLabel(row.eq.equipment_name))}`:''} · ${esc(row.unit?.unit_name||'')}</p></div><button type="button" class="pm-dialog-close" data-close aria-label="Tutup">×</button></div>
    <div class="pm-schedule-detail-grid"><div><small>Task Code</small><b>${esc(row.task.task_code||'—')}</b></div><div><small>Kategori</small><b>${esc(row.task.category||'—')}</b></div><div><small>Frekuensi</small><b>${esc(freq(row.task))}</b></div><div><small>Metode Jadwal</small><b>${cal?'Calendar-Based':row.task.frequency_type==='RUNNING_HOUR'?'Running Hour-Based':'Condition Based'}</b></div></div>
    ${cal?`<section class="pm-date-setting"><div><span class="pm-section-eyebrow">CALENDAR SCHEDULING</span><h4>Pengaturan Starting Date</h4><p>Tanggal ini menjadi patokan jadwal pertama. Semua jadwal berikutnya otomatis mengikuti interval task.</p></div><form id="pmScheduleDateForm"><label for="pmFirstDueDate">Starting Date</label><input id="pmFirstDueDate" type="date" name="first_due_date" value="${esc(row.cfg?.first_due_date||row.cfg?.next_due_date||'')}" required><div class="pm-date-setting-actions"><button class="pm-action-secondary" type="button" data-cancel-date>Batal</button><button class="pm-action-primary" type="submit">Simpan & Hitung Ulang Jadwal</button></div></form><div class="pm-date-preview"><small>Interval</small><b>${esc(freq(row.task))}</b><small>Jadwal berikutnya</small><b>${esc(fmtDate(row.cfg?.next_due_date||row.cfg?.first_due_date))}</b></div></section>`:row.task.frequency_type==='RUNNING_HOUR'?`<section class="pm-rh-detail-v2"><div class="pm-rh-detail-heading"><span class="pm-section-eyebrow">RUNNING HOUR FORECAST</span><span class="pm-hcal-status ${status.key}">${status.label}</span></div><div class="pm-rh-detail-grid-v2"><article><small>Last RH Tercatat</small><b>${last?`${fmtNum(last.rh)} jam`:'Belum ada data RH'}</b><span>${last?last.time.toLocaleString('id-ID'):'Belum ada histori'}</span></article><article><small>Target RH Berikutnya</small><b>${target!==null?`${fmtNum(target)} jam`:'—'}</b><span>Last RH + interval ${fmtNum(row.task.frequency_value)} RH</span></article><article><small>Rata-rata Pemakaian</small><b>${avg!==null?`${fmtNum(avg)} jam/hari`:'Belum cukup data'}</b><span>Dari histori RH valid</span></article><article><small>Estimasi Tanggal PM</small><b>${estimate?estimate.toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'}):'Belum dapat dihitung'}</b><span>Berdasarkan rata-rata RH/hari</span></article></div><p class="pm-schedule-note">Jika RH belum diperbarui, Last RH terakhir tetap digunakan. Estimasi hanya dihitung jika tersedia histori yang cukup dan valid.</p></section>`:`<section class="pm-date-setting"><h4>Condition Based</h4><p>Jadwal dilakukan berdasarkan hasil inspeksi atau kondisi equipment.</p></section>`}
    </div>`;
@@ -143,7 +167,8 @@ export async function refreshPmSchedule() {
    const filtered=visible(), end=new Date(today.getTime()+range*86400000);
    const days=Array.from({length:range+1},(_,i)=>new Date(today.getTime()+i*86400000));
    const ticks=days.filter((d,i)=>i===0||i%7===0);
-   const equipmentGroups=[...new Map(filtered.map(r=>[String(r.eq.id),{eq:r.eq,unit:r.unit,rows:filtered.filter(x=>String(x.eq.id)===String(r.eq.id))}])).values()];
+   const unitGroups=[...new Map(filtered.map(r=>[String(r.unit?.id||r.eq.unit_id||'unassigned'),{unit:r.unit,rows:filtered.filter(x=>String(x.unit?.id||x.eq.unit_id||'unassigned')===String(r.unit?.id||r.eq.unit_id||'unassigned'))}])).values()];
+   const equipmentGroups=unitGroups.map(ug=>({...ug,equipmentGroups:[...new Map(ug.rows.map(r=>[equipmentDisplayName(r.eq.equipment_name),{displayName:equipmentDisplayName(r.eq.equipment_name),rows:ug.rows.filter(x=>equipmentDisplayName(x.eq.equipment_name)===equipmentDisplayName(r.eq.equipment_name))}])).values()]}));
    const enriched=filtered.map(row=>({row,date:dueDate(row),status:statusFor(dueDate(row))}));
    const counts={overdue:0,due:0,upcoming:0,normal:0,unset:0};
    enriched.forEach(x=>counts[x.status.key]++);
@@ -162,14 +187,45 @@ export async function refreshPmSchedule() {
      <article class="upcoming"><small>Upcoming (≤ 30 hari)</small><b>${counts.upcoming}</b></article>
      <article class="normal"><small>Normal</small><b>${counts.normal}</b></article>
    </div>
-   <section class="pm-content-panel pm-hcal-panel"><div class="pm-hcal-toolbar"><div><span class="pm-section-eyebrow">PREVENTIVE MAINTENANCE / PLANNING</span><h3>PM Schedule Calendar</h3><p>Timeline horizontal berdasarkan equipment. Klik titik jadwal untuk melihat detail task.</p></div><div class="pm-horizon-control"><label for="pmHorizonSlider">Horizon</label><input id="pmHorizonSlider" type="range" min="30" max="90" step="15" value="${range}"><b>${range} hari</b><span>s/d ${new Date(today.getTime()+range*86400000).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})}</span><div class="pm-range-switch">${[30,60,90].map(n=>`<button data-range="${n}" class="${range===n?'active':''}">${n===30?'1 bln':n===60?'2 bln':'3 bln'}</button>`).join('')}</div></div></div>
-   <div class="pm-hcal-filters"><select id="pmScheduleUnit"><option value="ALL">Semua Unit</option>${units.map(u=>`<option value="${esc(u.id)}" ${String(u.id)===unitFilter?'selected':''}>${esc(u.unit_name)}</option>`).join('')}</select><select id="pmScheduleEquipment"><option value="ALL">Semua Equipment</option>${equipment.filter(e=>unitFilter==='ALL'||String(e.unit_id)===unitFilter).map(e=>`<option value="${esc(e.id)}" ${String(e.id)===equipmentFilter?'selected':''}>${esc(e.equipment_name)}</option>`).join('')}</select><select id="pmScheduleCategory"><option value="ALL">Semua Kategori</option><option value="IR" ${category==='IR'?'selected':''}>IR / Inspect</option><option value="TBM" ${category==='TBM'?'selected':''}>TBM</option><option value="CBM" ${category==='CBM'?'selected':''}>CBM</option></select></div>
+   <section class="pm-content-panel pm-hcal-panel"><div class="pm-hcal-toolbar"><div><span class="pm-section-eyebrow">PREVENTIVE MAINTENANCE / PLANNING</span><h3>PM Schedule Calendar</h3><p>Timeline horizontal berdasarkan equipment. Klik titik jadwal untuk melihat detail task.</p></div><div class="pm-horizon-control"><label for="pmHorizonSlider">Horizon</label><input id="pmHorizonSlider" type="range" min="30" max="180" step="30" value="${range}"><b>${range} hari</b><span>s/d ${new Date(today.getTime()+range*86400000).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})}</span><div class="pm-range-switch">${[30,60,90,120,150,180].map(n=>`<button data-range="${n}" class="${range===n?'active':''}">${n/30} bln</button>`).join('')}</div></div></div>
+   <div class="pm-hcal-filters"><select id="pmScheduleUnit"><option value="ALL">Semua Unit</option>${units.map(u=>`<option value="${esc(u.id)}" ${String(u.id)===unitFilter?'selected':''}>${esc(u.unit_name)}</option>`).join('')}</select><select id="pmScheduleEquipment"><option value="ALL">Semua Equipment</option>${equipment.filter(e=>unitFilter==='ALL'||String(e.unit_id)===unitFilter).map(e=>`<option value="${esc(e.id)}" ${String(e.id)===equipmentFilter?'selected':''}>${esc(equipmentDisplayName(e.equipment_name))}${equipmentSubLabel(e.equipment_name)?` · ${esc(equipmentSubLabel(e.equipment_name))}`:''}</option>`).join('')}</select><select id="pmScheduleCategory"><option value="ALL">Semua Kategori</option><option value="IR" ${category==='IR'?'selected':''}>IR / Inspect</option><option value="TBM" ${category==='TBM'?'selected':''}>TBM</option><option value="CBM" ${category==='CBM'?'selected':''}>CBM</option></select></div>
    <div class="pm-hcal-legend"><span><i class="overdue"></i>Overdue</span><span><i class="due"></i>Due</span><span><i class="upcoming"></i>Upcoming</span><span><i class="normal"></i>Normal</span><span><i class="unset"></i>Belum dijadwalkan</span></div>
    <div class="pm-hcal-scroll"><div class="pm-hcal-board" style="--pm-hcal-days:${range+1}"><div class="pm-hcal-head"><div class="pm-hcal-equipment-col">EQUIPMENT / TASK</div><div class="pm-hcal-date-area">${ticks.map((d,i)=>`<span style="left:${((d-today)/(range*86400000))*100}%" class="${i===0?'today':''}">${i===0?'Hari ini':d.toLocaleDateString('id-ID',{day:'2-digit',month:'short'})}</span>`).join('')}</div></div>
-   ${equipmentGroups.map((group,index)=>{const summary={overdue:0,due:0,upcoming:0,normal:0,unset:0};group.rows.forEach(r=>summary[statusFor(dueDate(r)).key]++);return `<section class="pm-hcal-group ${index<4?'is-open':''}"><button type="button" class="pm-hcal-group-label" data-equipment-toggle="${esc(group.eq.id)}" aria-expanded="${index<4?'true':'false'}"><span class="pm-hcal-chevron">${index<4?'▾':'▸'}</span><span class="pm-hcal-group-name"><b>${esc(group.eq.equipment_name)}</b><small>${esc(group.unit?.unit_name||group.eq.building||'Utility')}</small></span><span class="pm-hcal-group-summary">${summary.overdue?`<i class="overdue">${summary.overdue} Overdue</i>`:''}${summary.due?`<i class="due">${summary.due} Due</i>`:''}${summary.upcoming?`<i class="upcoming">${summary.upcoming} Upcoming</i>`:''}${summary.normal?`<i class="normal">${summary.normal} Normal</i>`:''}${summary.unset?`<i class="unset">${summary.unset} Belum dijadwalkan</i>`:''}</span><em>${group.rows.length} task</em></button><div class="pm-hcal-group-tasks" ${index<4?'':'hidden'}>${group.rows.map(row=>{const date=dueDate(row),status=statusFor(date),dates=isCalendar(row.task)?calendarDates(row):[date].filter(Boolean);return `<div class="pm-hcal-task-row"><div class="pm-hcal-task-label"><b>${esc(row.task.task_title)}</b><small>${esc(row.task.task_code||'')} · ${esc(row.task.category||'—')} · ${esc(freq(row.task))}</small><span class="pm-hcal-status ${status.key}">${status.label}</span>${isCalendar(row.task)?`<button type="button" class="pm-calendar-start-edit" data-open-assignment="${esc(row.a.id)}">Atur Starting Date</button>`:''}</div><div class="pm-hcal-track">${ticks.map(d=>`<i class="pm-hcal-gridline" style="left:${(d-today)/(range*86400000)*100}%"></i>`).join('')}${dates.map(dt=>marker(row,dt,status)).join('')}</div></div>`;}).join('')}</div></section>`;}).join('')||'<div class="pm-empty">Tidak ada task sesuai filter.</div>'}
+   ${equipmentGroups.map((unitGroup,unitIndex)=>{
+     const unitSummary={overdue:0,due:0,upcoming:0,normal:0,unset:0};
+     unitGroup.rows.forEach(r=>unitSummary[statusFor(dueDate(r)).key]++);
+     return `<section class="pm-hcal-unit-group">
+       <button type="button" class="pm-hcal-unit-header" data-unit-toggle="${esc(unitGroup.unit?.id||unitIndex)}" aria-expanded="false">
+         <span class="pm-hcal-chevron">▸</span><b>${esc(unitGroup.unit?.unit_name||'Unit belum ditentukan')}</b>
+         <span class="pm-hcal-group-summary">${unitSummary.overdue?`<i class="overdue">${unitSummary.overdue} Overdue</i>`:''}${unitSummary.due?`<i class="due">${unitSummary.due} Due</i>`:''}${unitSummary.upcoming?`<i class="upcoming">${unitSummary.upcoming} Upcoming</i>`:''}${unitSummary.normal?`<i class="normal">${unitSummary.normal} Normal</i>`:''}${unitSummary.unset?`<i class="unset">${unitSummary.unset} Belum dijadwalkan</i>`:''}</span>
+         <em>${unitGroup.rows.length} task · ${unitGroup.equipmentGroups.length} equipment</em>
+       </button>
+       <div class="pm-hcal-unit-body" hidden>
+       ${unitGroup.equipmentGroups.map((group,eqIndex)=>{
+         const summary={overdue:0,due:0,upcoming:0,normal:0,unset:0};
+         group.rows.forEach(r=>summary[statusFor(dueDate(r)).key]++);
+         const eqKey=`${unitIndex}-${eqIndex}`;
+         return `<section class="pm-hcal-group">
+           <button type="button" class="pm-hcal-group-label" data-equipment-toggle="${eqKey}" aria-expanded="false">
+             <span class="pm-hcal-chevron">▸</span><span class="pm-hcal-group-name"><b>${esc(group.displayName)}</b></span>
+             <span class="pm-hcal-group-summary">${summary.overdue?`<i class="overdue">${summary.overdue} Overdue</i>`:''}${summary.due?`<i class="due">${summary.due} Due</i>`:''}${summary.upcoming?`<i class="upcoming">${summary.upcoming} Upcoming</i>`:''}${summary.normal?`<i class="normal">${summary.normal} Normal</i>`:''}${summary.unset?`<i class="unset">${summary.unset} Belum dijadwalkan</i>`:''}</span><em>${group.rows.length} task</em>
+           </button>
+           <div class="pm-hcal-group-tasks" hidden>
+             ${group.rows.map(row=>{
+               const date=dueDate(row),status=statusFor(date),dates=isCalendar(row.task)?calendarDates(row):[date].filter(Boolean);
+               const sub=equipmentSubLabel(row.eq.equipment_name)||row.task.sub_equipment||row.task.sub_equipment_name||'';
+               return `<div class="pm-hcal-task-row"><div class="pm-hcal-task-label"><b>${esc(row.task.task_title)}</b><small>${sub?`${esc(sub)} · `:''}${esc(row.task.task_code||'')} · ${esc(row.task.category||'—')} · ${esc(freq(row.task))}</small><span class="pm-hcal-status ${status.key}">${status.label}</span>${isCalendar(row.task)?`<button type="button" class="pm-calendar-start-edit" data-open-assignment="${esc(row.a.id)}">Atur Starting Date</button>`:''}</div><div class="pm-hcal-track">${ticks.map(d=>`<i class="pm-hcal-gridline" style="left:${(d-today)/(range*86400000)*100}%"></i>`).join('')}${dates.map(dt=>marker(row,dt,status)).join('')}</div></div>`;
+             }).join('')}
+           </div>
+         </section>`;
+       }).join('')}
+       </div>
+     </section>`;
+   }).join('')||'<div class="pm-empty">Tidak ada task sesuai filter.</div>'}
    </div></div><div class="pm-hcal-foot">RH-Based menggunakan Last RH terakhir dan rata-rata kenaikan RH per hari kalender dari histori yang valid. Starting Date hanya berlaku untuk Calendar-Based.</div></section>`;
    content.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{range=Number(b.dataset.range);render();});
    const horizon=content.querySelector('#pmHorizonSlider');if(horizon)horizon.onchange=e=>{range=Number(e.target.value);render();};
+   content.querySelectorAll('[data-unit-toggle]').forEach(b=>b.onclick=()=>{const body=b.nextElementSibling,open=body.hidden;body.hidden=!open;b.setAttribute('aria-expanded',String(open));b.querySelector('.pm-hcal-chevron').textContent=open?'▾':'▸';});
    content.querySelectorAll('[data-equipment-toggle]').forEach(b=>b.onclick=()=>{const section=b.closest('.pm-hcal-group'),body=section.querySelector('.pm-hcal-group-tasks'),open=body.hidden;body.hidden=!open;section.classList.toggle('is-open',open);b.setAttribute('aria-expanded',String(open));b.querySelector('.pm-hcal-chevron').textContent=open?'▾':'▸';});
    content.querySelector('#pmScheduleUnit').onchange=e=>{unitFilter=e.target.value;equipmentFilter='ALL';render();};
    content.querySelector('#pmScheduleEquipment').onchange=e=>{equipmentFilter=e.target.value;render();};
