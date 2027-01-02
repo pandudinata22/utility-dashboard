@@ -126,7 +126,7 @@ export async function refreshPmSchedule() {
  const rows=assignments.map(a=>{const task=tasks.find(t=>String(t.id)===String(a.task_id));const eq=equipment.find(e=>String(e.id)===String(a.pm_equipment_id));const cfg=schedules.find(s=>String(s.assignment_id)===String(a.id));return task&&eq?{a,task,eq,cfg,unit:unitOf(eq)}:null;}).filter(Boolean);
  const rhFor = row => matchRhSeries(row.eq.equipment_name,compressorRows,n2Rows);
  const today=new Date();today.setHours(0,0,0,0);
- let range=180,category='ALL',unitFilter='ALL',equipmentFilter='ALL';
+ let range=90,category='ALL',unitFilter='ALL',equipmentFilter='ALL';
  const calendarDate=row=>row.cfg?.next_due_date||row.cfg?.first_due_date||null;
  const calendarDates=row=>{
    const anchor=parseDate(row.cfg?.first_due_date||row.cfg?.next_due_date);
@@ -193,8 +193,8 @@ export async function refreshPmSchedule() {
    content.innerHTML=`<div class="pm-hcal-kpis">
      <article><small>Total Task</small><b>${filtered.length}</b></article>
      <article class="overdue"><small>Overdue</small><b>${counts.overdue}</b></article>
-     <article class="due"><small>Due (≤ 7 hari)</small><b>${counts.due}</b></article>
-     <article class="upcoming"><small>Upcoming (≤ 30 hari)</small><b>${counts.upcoming}</b></article>
+     <article class="due"><small>Due (≤ 14 hari)</small><b>${counts.due}</b></article>
+     <article class="upcoming"><small>Upcoming (≤ 60 hari)</small><b>${counts.upcoming}</b></article>
      <article class="normal"><small>Normal</small><b>${counts.normal}</b></article>
    </div>
    <section class="pm-content-panel pm-hcal-panel"><div class="pm-hcal-toolbar"><div><span class="pm-section-eyebrow">PREVENTIVE MAINTENANCE / PLANNING</span><h3>PM Schedule Calendar</h3><p>Timeline horizontal berdasarkan equipment. Klik titik jadwal untuk melihat detail task.</p></div><div class="pm-horizon-control"><label for="pmHorizonSlider">Horizon</label><input id="pmHorizonSlider" type="range" min="30" max="180" step="30" value="${range}"><b>${range} hari</b><span>s/d ${new Date(today.getTime()+range*86400000).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})}</span><div class="pm-range-switch">${[30,60,90,120,150,180].map(n=>`<button data-range="${n}" class="${range===n?'active':''}">${n/30} bln</button>`).join('')}</div></div></div>
