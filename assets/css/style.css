@@ -427,3 +427,18 @@
 .pm-schedule-horizontal .pm-rh-detail-grid-v2 span{font-size:10px;color:#8491a3;line-height:1.4}
 .pm-schedule-horizontal .pm-schedule-note{margin:12px 0 0;padding:10px 12px;background:#f3f7fb;border-radius:9px;color:#64748b;font-size:11px;line-height:1.55}
 @media(max-width:760px){.pm-schedule-horizontal .pm-hcal-toolbar{align-items:stretch}.pm-schedule-horizontal .pm-horizon-control{min-width:0;grid-template-columns:auto minmax(80px,1fr) auto}.pm-schedule-horizontal .pm-horizon-control>span{grid-column:2/4}.pm-schedule-horizontal .pm-range-switch{grid-column:1/4}.pm-schedule-horizontal .pm-schedule-dialog-v2{padding:17px}.pm-schedule-horizontal .pm-date-setting form{grid-template-columns:1fr}.pm-schedule-horizontal .pm-date-setting-actions{justify-content:stretch}.pm-schedule-horizontal .pm-date-setting-actions button{flex:1}.pm-schedule-horizontal .pm-rh-detail-grid-v2{grid-template-columns:1fr 1fr}}
+
+
+/* PM Schedule V4: equipment status summary and clear calendar anchor control */
+.pm-schedule-horizontal .pm-hcal-group-label{width:100%;text-align:left;cursor:pointer}
+.pm-schedule-horizontal .pm-hcal-group-summary{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:auto;margin-right:8px}
+.pm-schedule-horizontal .pm-hcal-group-summary i{font-style:normal;font-size:9px;font-weight:700;border-radius:20px;padding:3px 7px;white-space:nowrap}
+.pm-schedule-horizontal .pm-hcal-group-summary .overdue{background:#fee2e2;color:#b91c1c}
+.pm-schedule-horizontal .pm-hcal-group-summary .due{background:#fef3c7;color:#b45309}
+.pm-schedule-horizontal .pm-hcal-group-summary .upcoming{background:#dbeafe;color:#1d4ed8}
+.pm-schedule-horizontal .pm-hcal-group-summary .normal{background:#dcfce7;color:#15803d}
+.pm-schedule-horizontal .pm-hcal-group-summary .unset{background:#eef2f6;color:#64748b}
+.pm-schedule-horizontal .pm-hcal-chevron{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;background:#edf3f9;border-radius:6px;color:#49627e;font-size:11px;flex:0 0 auto}
+.pm-schedule-horizontal .pm-calendar-start-edit{width:max-content;border:1px solid #d8e3ef;background:#f8fbff;color:#245b91;border-radius:6px;padding:3px 7px;font-size:9px;font-weight:700;cursor:pointer;margin-top:2px}
+.pm-schedule-horizontal .pm-calendar-start-edit:hover{background:#eaf3ff;border-color:#9fc3e8}
+@media(max-width:760px){.pm-schedule-horizontal .pm-hcal-group-summary{margin:5px 0 0;width:100%}.pm-schedule-horizontal .pm-hcal-group-label{flex-wrap:wrap}.pm-schedule-horizontal .pm-hcal-group-label em{margin-left:auto}}
