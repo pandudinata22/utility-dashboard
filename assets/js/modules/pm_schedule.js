@@ -92,14 +92,14 @@ function matchRhSeries(equipmentName, compressorRows, n2Rows) {
 }
 
 const statusFor = date => {
-  if (!date) return {key:'unset',label:'Belum dijadwalkan'};
+  if (!date) return {key:'unset',label:'Belum dijadwalkan',days:0};
   const today = new Date(); today.setHours(0,0,0,0);
   const d = new Date(date); d.setHours(0,0,0,0);
   const diff = Math.round((d-today)/86400000);
-  if (diff < 0) return {key:'overdue',label:'Overdue'};
-  if (diff <= 7) return {key:'due',label:'Due'};
-  if (diff <= 30) return {key:'upcoming',label:'Upcoming'};
-  return {key:'normal',label:'Normal'};
+  if (diff < 0) { const late=Math.abs(diff); return {key:'overdue',label:`Overdue ${late} hari`,days:late}; }
+  if (diff <= 14) return {key:'due',label:'Due',days:diff};
+  if (diff <= 60) return {key:'upcoming',label:'Upcoming',days:diff};
+  return {key:'normal',label:'Normal',days:diff};
 };
 
 export async function refreshPmSchedule() {
@@ -168,7 +168,17 @@ export async function refreshPmSchedule() {
    const days=Array.from({length:range+1},(_,i)=>new Date(today.getTime()+i*86400000));
    const ticks=days.filter((d,i)=>i===0||i%7===0);
    const unitGroups=[...new Map(filtered.map(r=>[String(r.unit?.id||r.eq.unit_id||'unassigned'),{unit:r.unit,rows:filtered.filter(x=>String(x.unit?.id||x.eq.unit_id||'unassigned')===String(r.unit?.id||r.eq.unit_id||'unassigned'))}])).values()];
-   const equipmentGroups=unitGroups.map(ug=>({...ug,equipmentGroups:[...new Map(ug.rows.map(r=>[equipmentDisplayName(r.eq.equipment_name),{displayName:equipmentDisplayName(r.eq.equipment_name),rows:ug.rows.filter(x=>equipmentDisplayName(x.eq.equipment_name)===equipmentDisplayName(r.eq.equipment_name))}])).values()]}));
+   const equipmentGroups=unitGroups.map(ug=>({...ug,equipmentGroups:[...new Map(ug.rows.map(r=>{
+     const base=equipmentDisplayName(r.eq.equipment_name);
+     const isPump=normalize(r.eq.equipment_name)==='pompa';
+     const pumpType=isPump?(r.task.sub_equipment||r.task.sub_equipment_name||r.task.equipment_detail||'Jenis pompa belum diisi'):'';
+     const displayName=isPump?`${base} — ${pumpType}`:base;
+     return [displayName,{displayName,rows:ug.rows.filter(x=>{
+       if(equipmentDisplayName(x.eq.equipment_name)!==base)return false;
+       if(!isPump)return true;
+       return (x.task.sub_equipment||x.task.sub_equipment_name||x.task.equipment_detail||'Jenis pompa belum diisi')===pumpType;
+     })}];
+   })).values()]}));
    const enriched=filtered.map(row=>({row,date:dueDate(row),status:statusFor(dueDate(row))}));
    const counts={overdue:0,due:0,upcoming:0,normal:0,unset:0};
    enriched.forEach(x=>counts[x.status.key]++);
