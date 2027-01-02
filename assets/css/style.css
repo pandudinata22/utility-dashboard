@@ -519,9 +519,8 @@
 /* PM Schedule V8: date header sticks to the page scroll, not the inner timeline */
 @media (min-width: 901px) {
   .pm-schedule-horizontal .pm-hcal-scroll {
-    overflow-x: clip !important;
-    overflow-y: visible !important;
-    position: relative;
+    overflow: visible !important;
+    position: relative !important;
   }
   .pm-schedule-horizontal .pm-hcal-head {
     position: sticky !important;
@@ -676,4 +675,31 @@
 .pm-schedule-horizontal .pm-status-cell{
   width:100% !important;
   box-sizing:border-box !important;
+}
+
+
+/* PM Schedule V13: allow the date axis to remain sticky during page scrolling.
+   Avoid overflow clipping on the timeline wrapper, which can capture sticky positioning. */
+.pm-schedule-horizontal .pm-hcal-panel,
+.pm-schedule-horizontal .pm-hcal-scroll,
+.pm-schedule-horizontal .pm-hcal-board {
+  overflow: visible !important;
+}
+.pm-schedule-horizontal .pm-hcal-head {
+  position: -webkit-sticky !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 120 !important;
+  align-self: start;
+  background: #f8fafc !important;
+  isolation: isolate;
+}
+.pm-schedule-horizontal .pm-hcal-equipment-col {
+  position: sticky !important;
+  left: 0 !important;
+  z-index: 121 !important;
+  background: #f8fafc !important;
+}
+.pm-schedule-horizontal .pm-hcal-date-area {
+  background: #f8fafc !important;
 }
