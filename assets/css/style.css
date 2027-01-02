@@ -463,3 +463,16 @@
 .pm-schedule-horizontal .pm-hcal-unit-body .pm-hcal-task-row{grid-template-columns:285px minmax(760px,1fr)}
 .pm-schedule-horizontal .pm-hcal-unit-body .pm-hcal-task-label{padding-left:17px}
 @media(max-width:900px){.pm-schedule-horizontal .pm-horizon-control{flex-wrap:wrap}.pm-schedule-horizontal .pm-hcal-unit-header{flex-wrap:wrap}.pm-schedule-horizontal .pm-hcal-unit-header .pm-hcal-group-summary{order:3;width:100%;margin:3px 0 0 28px}.pm-schedule-horizontal .pm-hcal-unit-header>em{margin-left:auto}}
+
+
+/* PM Schedule V6: Today reference line, status windows and frozen timeline header */
+.pm-schedule-horizontal .pm-hcal-board{position:relative}
+.pm-schedule-horizontal .pm-hcal-board:before{content:"";position:absolute;z-index:2;pointer-events:none;top:38px;bottom:0;left:285px;border-left:2px dashed #263746;opacity:.9}
+.pm-schedule-horizontal .pm-hcal-head{position:sticky;top:0;z-index:8;box-shadow:0 2px 4px rgba(15,35,60,.06)}
+.pm-schedule-horizontal .pm-hcal-equipment-col{position:sticky;left:0;z-index:9;background:#f8fafc}
+.pm-schedule-horizontal .pm-hcal-date-area span.today{font-weight:800;color:#174a78;background:#eaf2ff}
+.pm-schedule-horizontal .pm-hcal-task-label .pm-hcal-status.overdue{background:#fee2e2;color:#b91c1c}
+.pm-schedule-horizontal .pm-hcal-unit-header{position:relative;z-index:1}
+.pm-schedule-horizontal .pm-hcal-group-label{position:relative;z-index:1}
+.pm-schedule-horizontal .pm-hcal-task-label{background:#fff}
+.pm-schedule-horizontal .pm-hcal-track{background-color:#fff}
