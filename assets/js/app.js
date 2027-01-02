@@ -18,6 +18,7 @@ import { refreshChemicalStock } from './modules/chemical-stock.js';
 import { refreshWorkOrder } from './modules/work-order.js';
 import { refreshProjectManagement } from './modules/project-management.js';
 import { refreshPmTaskManagement } from './modules/pm_task_management.js';
+import { refreshPmSchedule } from './modules/pm_schedule.js';
 
 const pageView = document.getElementById('pageView');
 const overviewHTML = pageView.innerHTML;
@@ -42,7 +43,7 @@ const refreshers = {
   'chemical-stock': refreshChemicalStock,
   'work-order': refreshWorkOrder,
   'project-management': refreshProjectManagement,
-  'preventive-maintenance': refreshPmTaskManagement
+  'preventive-maintenance': refreshPmSchedule
 };
 function refreshCurrentPage() {
   const fn = refreshers[currentPage];
