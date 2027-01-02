@@ -551,3 +551,129 @@
     z-index: 50 !important;
   }
 }
+
+
+/* PM Schedule V9: keep the date axis visible while the document scrolls */
+.pm-schedule-horizontal,
+.pm-schedule-horizontal .pm-workspace-content,
+.pm-schedule-horizontal .pm-hcal-panel,
+.pm-schedule-horizontal .pm-hcal-scroll,
+.pm-schedule-horizontal .pm-hcal-board {
+  overflow: visible !important;
+}
+.pm-schedule-horizontal .pm-hcal-scroll {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+}
+.pm-schedule-horizontal .pm-hcal-head {
+  position: -webkit-sticky !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 100 !important;
+  display: grid !important;
+  background: #f8fafc !important;
+  box-shadow: 0 2px 7px rgba(15,35,60,.12) !important;
+}
+.pm-schedule-horizontal .pm-hcal-equipment-col {
+  position: sticky !important;
+  left: 0 !important;
+  z-index: 101 !important;
+  background: #f8fafc !important;
+}
+.pm-schedule-horizontal .pm-hcal-date-area {
+  background: #f8fafc !important;
+}
+
+
+/* PM Schedule V10: fixed, aligned status-summary columns */
+.pm-schedule-horizontal .pm-hcal-unit-header,
+.pm-schedule-horizontal .pm-hcal-group-label{
+  display:grid !important;
+  grid-template-columns:24px minmax(150px,1fr) minmax(460px,520px) auto !important;
+  align-items:center !important;
+  column-gap:12px !important;
+}
+.pm-schedule-horizontal .pm-hcal-unit-header>b,
+.pm-schedule-horizontal .pm-hcal-group-name{grid-column:2;min-width:0}
+.pm-schedule-horizontal .pm-hcal-group-summary{
+  grid-column:3 !important;
+  display:grid !important;
+  grid-template-columns:repeat(5,minmax(82px,1fr)) !important;
+  align-items:stretch !important;
+  justify-content:stretch !important;
+  gap:6px !important;
+  width:100% !important;
+  min-width:460px !important;
+  margin:0 !important;
+}
+.pm-schedule-horizontal .pm-status-cell{
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:2px !important;
+  min-height:34px !important;
+  padding:4px 5px !important;
+  border-radius:7px !important;
+  text-align:center !important;
+  white-space:nowrap !important;
+  background:#f5f7fa;
+}
+.pm-schedule-horizontal .pm-status-cell small{
+  display:block !important;
+  font-size:9px !important;
+  line-height:1.1 !important;
+  font-weight:600 !important;
+}
+.pm-schedule-horizontal .pm-status-cell b{
+  display:block !important;
+  font-size:11px !important;
+  line-height:1.1 !important;
+  font-weight:800 !important;
+}
+.pm-schedule-horizontal .pm-status-cell.overdue{background:#fee2e2;color:#b91c1c}
+.pm-schedule-horizontal .pm-status-cell.due{background:#fef3c7;color:#b45309}
+.pm-schedule-horizontal .pm-status-cell.upcoming{background:#dbeafe;color:#1d4ed8}
+.pm-schedule-horizontal .pm-status-cell.normal{background:#dcfce7;color:#15803d}
+.pm-schedule-horizontal .pm-status-cell.unset{background:#eef2f6;color:#64748b}
+.pm-schedule-horizontal .pm-hcal-unit-header>em,
+.pm-schedule-horizontal .pm-hcal-group-label>em{
+  grid-column:4;
+  margin:0 !important;
+  justify-self:end;
+  white-space:nowrap;
+}
+@media(max-width:900px){
+ .pm-schedule-horizontal .pm-hcal-unit-header,
+ .pm-schedule-horizontal .pm-hcal-group-label{
+   grid-template-columns:22px minmax(130px,1fr) !important;
+   row-gap:7px !important;
+ }
+ .pm-schedule-horizontal .pm-hcal-group-summary{
+   grid-column:2 !important;
+   grid-row:2;
+   min-width:0 !important;
+   grid-template-columns:repeat(5,minmax(65px,1fr)) !important;
+ }
+ .pm-schedule-horizontal .pm-hcal-unit-header>em,
+ .pm-schedule-horizontal .pm-hcal-group-label>em{grid-column:2;grid-row:3;justify-self:start}
+}
+
+
+/* PM Schedule V11: hide zero-count statuses while preserving fixed column alignment */
+.pm-schedule-horizontal .pm-hcal-group-summary{
+  display:grid !important;
+  grid-template-columns:repeat(5,minmax(82px,1fr)) !important;
+  align-items:center !important;
+  gap:6px !important;
+}
+.pm-schedule-horizontal .pm-status-empty{
+  display:block !important;
+  min-width:0 !important;
+  min-height:34px !important;
+  visibility:hidden !important;
+}
+.pm-schedule-horizontal .pm-status-cell{
+  width:100% !important;
+  box-sizing:border-box !important;
+}
