@@ -703,3 +703,10 @@
 .pm-schedule-horizontal .pm-hcal-date-area {
   background: #f8fafc !important;
 }
+
+/* PM Execution checklist OK/NC */
+.pm-exec-checklist{display:grid;gap:10px;padding:14px;border:1px solid var(--border-color,#d9dee7);border-radius:12px}
+.pm-exec-check-row{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border-color,#e5e7eb)}
+.pm-exec-check-row:last-child{border-bottom:0}
+.pm-exec-check-row select{min-width:0}
+@media(max-width:640px){.pm-exec-check-row{grid-template-columns:1fr}}
