@@ -514,3 +514,40 @@
   border-left:2px dashed #d97706!important;
   opacity:.9;
 }
+
+
+/* PM Schedule V8: date header sticks to the page scroll, not the inner timeline */
+@media (min-width: 901px) {
+  .pm-schedule-horizontal .pm-hcal-scroll {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    position: relative;
+  }
+  .pm-schedule-horizontal .pm-hcal-head {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 50 !important;
+    background: #f8fafc !important;
+  }
+  .pm-schedule-horizontal .pm-hcal-equipment-col {
+    position: sticky !important;
+    left: 0 !important;
+    z-index: 51 !important;
+    background: #f8fafc !important;
+  }
+  .pm-schedule-horizontal .pm-hcal-date-area {
+    background: #f8fafc !important;
+  }
+}
+/* Keep horizontal navigation available on narrow screens */
+@media (max-width: 900px) {
+  .pm-schedule-horizontal .pm-hcal-scroll {
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+  }
+  .pm-schedule-horizontal .pm-hcal-head {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 50 !important;
+  }
+}
